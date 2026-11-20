@@ -49,6 +49,10 @@ def parse_frame(raw: bytes):
 
 def decode_value(raw: bytes, data_type: str) -> float:
     data_type = data_type.upper()
+    if data_type == "UINT8":
+        return struct.unpack("<B", raw)[0]
+    if data_type == "INT8":
+        return struct.unpack("<b", raw)[0]
     if data_type == "INT16":
         return struct.unpack("<h", raw)[0]
     if data_type == "UINT16":
@@ -67,6 +71,10 @@ def decode_value(raw: bytes, data_type: str) -> float:
 def encode_value(value: float, data_type: str, scale: float) -> bytes:
     raw = value / scale if scale else value
     data_type = data_type.upper()
+    if data_type == "UINT8":
+        return bytes([max(0, min(255, round(raw)))])
+    if data_type == "INT8":
+        return struct.pack("<b", max(-128, min(127, round(raw))))
     if data_type == "INT16":
         return struct.pack("<h", max(-32768, min(32767, round(raw))))
     if data_type == "UINT16":
@@ -170,7 +178,10 @@ class Simulator:
             self.state.tick += 1
             # 10대를 라운드로빈으로 한 대씩 송출
             slave = (self.state.tick - 1) % 10 + 1
-            await handler(slave, self.sample_device(slave, t))
+            try:
+                await handler(slave, self.sample_device(slave, t))
+            except Exception as exc:
+                print(f"[simulator] device {slave} 처리 오류: {exc}", flush=True)
             await asyncio.sleep(self.interval_s)
 
     @staticmethod
