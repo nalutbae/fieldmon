@@ -1,0 +1,23 @@
+services:
+  backend:
+    build: ./backend
+    expose:
+      - "8710"
+    environment:
+      FIELDMON_DATA_DIR: /data
+      # FIELDMON_SERIAL_PORT: /dev/ttyUSB0   # 하드웨어 override (hardware.yml 사용 권장)
+    volumes:
+      - fieldmon-data:/data
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  fieldmon-data:

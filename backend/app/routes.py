@@ -147,12 +147,8 @@ async def update_serial_config(payload: dict):
     sets.append("updated_at=datetime('now')")
     await db.execute(f"UPDATE serial_configs SET {', '.join(sets)} WHERE id=1", args)
     await db.commit()
-    # 시뮬레이터 반영
-    if payload.get("simulator") is not None:
-        if int(payload["simulator"]):
-            state.STATE["simulator"].start(state.simulator_handler)
-        else:
-            state.STATE["simulator"].stop()
+    # 시리얼 관련 설정이 바뀌면 입출력 모드를 재적용
+    await state.apply_io_mode()
     print(f"[serial] 설정 변경 반영: {payload}", flush=True)
     return await get_serial_config()
 
@@ -173,12 +169,16 @@ async def set_simulator(payload: dict):
     db = state.STATE["db"]
     await db.execute("UPDATE serial_configs SET simulator=? WHERE id=1", (1 if enabled else 0,))
     await db.commit()
-    if enabled:
-        state.STATE["simulator"].start(state.simulator_handler)
-    else:
-        state.STATE["simulator"].stop()
+    await state.apply_io_mode()
     print(f"[serial] 시뮬레이터 {'ON' if enabled else 'OFF'}", flush=True)
     return {"simulator": enabled}
+
+
+@router.get("/api/serial/status")
+async def serial_status():
+    s = state.STATE["serial_reader"].as_dict()
+    s["simulator"] = state.STATE["simulator"].running
+    return s
 
 
 # ---------- 기기 CRUD ----------

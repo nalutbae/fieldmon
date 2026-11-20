@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 
 from . import db as dbmod
 from . import engine
+from .serial_reader import SerialReader
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("FIELDMON_DATA_DIR", BASE_DIR / "data"))
@@ -43,6 +44,7 @@ STATE: dict = {
     "relation_latch": {},
     "ws_clients": set(),
     "simulator": engine.Simulator(interval_s=0.45),
+    "serial_reader": SerialReader(),
     "started_at": time.time(),
 }
 
@@ -349,6 +351,7 @@ def build_snapshot():
         "packets": list(STATE["packets"])[:30],
         "total_packets": STATE["total_packets"],
         "simulator": STATE["simulator"].running,
+        "serial": STATE["serial_reader"].as_dict(),
         "uptime_s": round(now - STATE["started_at"], 1),
     }
 
@@ -370,6 +373,38 @@ async def broadcast_loop():
             STATE["ws_clients"].discard(ws)
 
 
+# ---------- 입출력 모드 (시뮬레이터 ↔ 실 시리얼) ----------
+
+async def apply_io_mode():
+    """serial_configs 를 읽어 시뮬레이터 또는 실제 시리얼 리더를 켠다.
+
+    simulator=1 → 시뮬레이터만 구동, 실제 포트는 열지 않는다.
+    simulator=0 → 시뮬레이터 정지, 설정된 포트에서 실데이터를 읽는다.
+    FIELDMON_SERIAL_PORT 환경변수가 있으면 DB의 port를 덮어쓴다 (Docker 패스스루용).
+    """
+    db = STATE["db"]
+    row = await (await db.execute(
+        "SELECT simulator, port, baudrate, data_bits, parity, stop_bits, frame_timeout_ms FROM serial_configs WHERE id=1"
+    )).fetchone()
+    reader = STATE["serial_reader"]
+    if not row:
+        return
+    simulator_on = bool(row[0])
+    if simulator_on:
+        await reader.stop()
+        STATE["simulator"].start(simulator_handler)
+        print("[io] 시뮬레이터 모드", flush=True)
+        return
+    STATE["simulator"].stop()
+    cfg = {"port": row[1], "baudrate": row[2], "data_bits": row[3], "parity": row[4],
+           "stop_bits": row[5], "frame_timeout_ms": row[6]}
+    env_port = os.environ.get("FIELDMON_SERIAL_PORT")
+    if env_port:
+        cfg["port"] = env_port
+    await reader.start(cfg, process_frame)
+    print(f"[io] 실 시리얼 모드: {cfg['port']} @ {cfg['baudrate']}", flush=True)
+
+
 # ---------- 앱 초기화 ----------
 
 @asynccontextmanager
@@ -381,10 +416,7 @@ async def lifespan(app: FastAPI):
     await dbmod.create_schema(db)
     await dbmod.seed_if_empty(db)
     await refresh_cache()
-    # 시뮬레이터 모드면 시작
-    row = await (await db.execute("SELECT simulator FROM serial_configs WHERE id=1")).fetchone()
-    if row and row[0] == 1:
-        STATE["simulator"].start(simulator_handler)
+    await apply_io_mode()
     btask = asyncio.create_task(broadcast_loop())
     try:
         yield
@@ -393,6 +425,7 @@ async def lifespan(app: FastAPI):
         with suppress(asyncio.CancelledError):
             await btask
         STATE["simulator"].stop()
+        await STATE["serial_reader"].stop()
         await db.close()
 
 

@@ -211,11 +211,15 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 - 시뮬레이터가 ON이면 `serial_configs.simulator = 1` 로 DB에 저장되어
   서버 재시작 후에도 같은 모드로 복귀합니다
 
-**실기기 연결 (아직 미구현)** — 현재 백엔드는 `pyserial` 를 **포트 목록 조회**
-(`serial.tools.list_ports`)에만 사용합니다. 시뮬레이터를 끄면 **실제 포트를 여는
-코드가 없어** 패킷이 들어오지 않고, 전 기기가 오프라인이 됩니다.
-실수신을 붙이려면 `engine.handle_frame()` 경로에 pyserial 리더를 연결하면 됩니다 —
-프레임 포맷·CRC 규약·포인트 디코딩은 이미 시뮬레이터와 공유합니다.
+**실기기 연결 (구현됨)** — 시뮬레이터를 끄면(`POST /api/serial/simulator {"enabled": false}` 또는 Tab 5 토글) 백엔드가
+설정된 포트를 pyserial로 열어 실제 바이트를 수신합니다. 수신 경로는 시뮬레이터와 완전히 동일한
+파서(`process_frame`)를 타므로, CRC 검증 → 알람 → 관계 평가 → WS 브로드캐스트까지 전부 동일하게 동작합니다.
+
+- 프레이밍: `0x7E … 0x7E`, CRC16-Modbus 검증, 불량 프레임은 버리고 계속 수신
+- 포트를 못 열거나 읽기 오류가 나면 지수 백오프(1→1.7→…→5초)로 자동 재연결하며,
+  상태는 `GET /api/serial/status` (`connected`/`error`/`last_error`/`frames_rx`/`frames_bad`)와
+  WS 스냅샷의 `serial` 객체로 확인할 수 있습니다
+- `FIELDMON_SERIAL_PORT` 환경변수를 지정하면 DB의 포트를 덮어씁니다 (Docker 패스스루용)
 
 ---
 
@@ -304,6 +308,48 @@ VITE_WS_URL=wss://fieldmon.example.com/ws/telemetry npm run build
 
 ---
 
+### 4.5 Docker로 한 번에 실행
+
+로컬 Python/Node 없이 Docker만 있으면 됩니다. 프런트는 정적 빌드 후 nginx가 서빙하고,
+`/api`·`/ws`는 같은 오리진의 백엔드로 프록시됩니다. SQLite DB는 `fieldmon-data` 볼륨에 보존됩니다.
+
+```bash
+docker compose up --build      # 첫 실행 (빌드 포함)
+# → http://localhost:8080      대시보드
+docker compose down            # 종료 (데이터 유지)
+docker compose down -v         # 종료 + DB 초기화
+docker compose up --build -d   # 백그라운드 실행
+```
+
+- 백엔드는 호스트에 포트를 노출하지 않습니다 (8080 단일 포트).
+- 접속 확인: `curl http://localhost:8080/api/health`
+- 시드 데이터(기기 10대)는 첫 실행 시 자동 생성됩니다.
+
+**RS-485 실기기 연결 (Linux 호스트)** — `docker-compose.hardware.yml` 오버레이를 사용합니다:
+
+```bash
+ls /dev/ttyUSB*                       # 컨버터 포트 확인 (보통 /dev/ttyUSB0)
+sudo usermod -aG dialout $USER && newgrp dialout
+export SERIAL_DEVICE=/dev/ttyUSB0
+docker compose -f docker-compose.yml -f docker-compose.hardware.yml up --build
+```
+
+브라우저에서 **Settings → 시뮬레이터 OFF** 후 포트/보드레이트/패리티를 실기기에 맞게 저장하면
+실수신이 시작됩니다. 상태는 `GET /api/serial/status` 로 확인합니다.
+
+> **macOS(Docker Desktop)에서는 USB 시리얼을 컨테이너에 패스스루할 수 없습니다.**
+> 이 경우 백엔드만 네이티브로 띄우고 프런트만 도커로 띄우거나(비권장 조합),
+> 백엔드도 네이티브로 실행하세요:
+>
+> ```bash
+> cd backend && source .venv/bin/activate
+> uvicorn app.main:app --host 127.0.0.1 --port 8710
+> ```
+>
+> 네이티브 실행도 시리얼 수신은 동일하게 동작합니다.
+
+---
+
 ## 5. API 요약
 
 모든 경로는 `/api` 접두사가 붙습니다. 요청·응답 필드는 **snake_case** 입니다.
@@ -325,6 +371,7 @@ VITE_WS_URL=wss://fieldmon.example.com/ws/telemetry npm run build
 | `PUT` | `/api/serial/config` | 설정 저장 (부분 갱신) |
 | `GET` | `/api/serial/ports` | OS 시리얼 포트 목록 |
 | `POST` | `/api/serial/simulator` | 시뮬레이터 ON/OFF — `{"enabled": true}` |
+| `GET` | `/api/serial/status` | 시리얼 리더 상태 (모드/포트/연결/프레임 수/마지막 오류) |
 | `POST` | `/api/serial/inject` | 원시 패킷 수동 주입 (디버깅) |
 
 ### 기기 · 포인트 · 관계

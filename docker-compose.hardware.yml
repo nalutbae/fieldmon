@@ -1,0 +1,23 @@
+# RS-485 실기기 연결 오버레이 (Linux 호스트 전용)
+#   docker compose -f docker-compose.yml -f docker-compose.hardware.yml up --build
+#
+# 전제 조건:
+#   1) USB-RS485 컨버터가 /dev/ttyUSB0 등으로 잡혀 있을 것 (dmesg | grep tty)
+#   2) 현재 사용자가 dialout 그룹에 속해 있을 것 (sudo usermod -aG dialout $USER 후 재로그인)
+#   3) macOS(Docker Desktop)는 USB 시리얼을 컨테이너에 패스스루할 수 없다 →
+#      macOS에서는 백엔드를 네이티브로 실행 (README의 "macOS에서 실기기 연결" 참조)
+#   4) FieldMon UI의 Settings 탭에서 시뮬레이터를 끄고(HARDWARE 모드)
+#      포트/보드레이트/패리티를 실기기 설정에 맞게 저장해야 수신이 시작된다.
+#      또는 환경변수 SERIAL_DEVICE 로 장치 경로를 바꾸고, FIELDMON_SERIAL_PORT로
+#      컨테이너 내부 경로를 동일하게 맞춘다.
+
+services:
+  backend:
+    devices:
+      - "${SERIAL_DEVICE:-/dev/ttyUSB0}:${SERIAL_DEVICE:-/dev/ttyUSB0}"
+    group_add:
+      - dialout
+    environment:
+      FIELDMON_DATA_DIR: /data
+      # 컨테이너 내부에서 보이는 포트 경로 (위 devices 와 일치시킬 것)
+      FIELDMON_SERIAL_PORT: ${SERIAL_DEVICE:-/dev/ttyUSB0}
