@@ -1,0 +1,86 @@
+@import 'tailwindcss';
+
+/* ------------------------------------------------------------------
+   FieldMon 다크 산업 관제 테마
+   - 배경 zinc-950 계열, 강조색 cyan(정상) / amber(경계) / red(알람)
+   - 모든 수치는 모노스페이스로 정렬
+------------------------------------------------------------------ */
+@theme {
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Menlo', ui-monospace, monospace;
+
+  --color-fm-bg: #06090f;
+  --color-fm-panel: #0b111c;
+  --color-fm-panel-2: #111a2a;
+  --color-fm-line: #1b2740;
+  --color-fm-line-soft: #141d2e;
+
+  --color-fm-cyan: #22d3ee;
+  --color-fm-amber: #f59e0b;
+  --color-fm-red: #ef4444;
+  --color-fm-green: #34d399;
+  --color-fm-violet: #a78bfa;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-fm-bg);
+    color: #cbd5e1;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 얇은 다크 스크롤바 */
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
+}
+
+@layer components {
+  /* 패널 — 얇은 테두리 */
+  .fm-panel {
+    background-color: var(--color-fm-panel);
+    border: 1px solid var(--color-fm-line);
+    border-radius: 0.5rem;
+  }
+
+  .fm-panel-header {
+    @apply flex items-center justify-between gap-3 border-b border-fm-line-soft px-3 py-2;
+  }
+
+  .fm-label {
+    @apply text-[10px] font-semibold tracking-[0.14em] text-slate-500 uppercase;
+  }
+
+  .fm-value {
+    @apply font-mono text-sm tabular-nums;
+  }
+
+  /* 상태 LED */
+  .fm-led {
+    @apply inline-block h-2 w-2 shrink-0 rounded-full;
+  }
+
+  /* 게이지 트랙 */
+  .fm-track {
+    @apply h-1 w-full overflow-hidden rounded-full bg-slate-800/80;
+  }
+}

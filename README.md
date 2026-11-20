@@ -1,1 +1,513 @@
-# FieldMon — Industrial Fieldbus Monitoring Framework
+# FieldMon — 산업용 필드버스 통합 모니터링 프레임워크
+
+RS-485 / RS-232 (EtherCAT 확장 가능) 산업 필드버스를 **한 화면에 모으는 관제 콘솔**.
+FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 스냅샷,
+3D 디지털 트윈까지 포함한다.
+
+**실제 RS-485 어댑터 없이도 바로 동작한다** — 10대 공장 설비를 모사하는 내장
+시뮬레이터가 기본으로 켜져 있다.
+
+| | |
+|---|---|
+| 백엔드 | FastAPI · aiosqlite · pyserial · WebSocket |
+| 프론트엔드 | React 19 · TypeScript · Vite 8 · Tailwind v4 · Zustand · three.js |
+| 저장소 | SQLite (`backend/data/fieldmon.db`) |
+| 화면 | 5탭 관제 콘솔 — 라이브 모니터 / 기기 매퍼 / 관계 빌더 / 3D 트윈 / 설정·DB |
+
+---
+
+## 목차
+
+1. [스크린샷](#1-스크린샷)
+2. [기능 개요](#2-기능-개요)
+3. [아키텍처](#3-아키텍처)
+   - [3.1 백엔드](#31-백엔드) · [3.2 프론트엔드](#32-프론트엔드) · [3.3 DB](#33-db-스키마) · [3.4 프레임 포맷](#34-프레임-포맷) · [3.5 시뮬레이터](#35-시뮬레이터)
+4. [실행법](#4-실행법)
+5. [API 요약](#5-api-요약)
+6. [검증 스크립트](#6-검증-스크립트)
+7. [문제해결](#7-문제해결)
+8. [디렉터리 구조](#8-디렉터리-구조)
+
+---
+
+## 1. 스크린샷
+
+> 아래 경로에 이미지가 저장되어 있습니다. 실행 후 화면을 캡처해 교체하세요.
+
+| 탭 | 캡처 파일 |
+|---|---|
+| Tab 1 — Live Monitor | [`frontend/docs/fieldmon-tab1-monitor.png`](frontend/docs/fieldmon-tab1-monitor.png) |
+| Tab 2 — Devices & Data Mapper | [`frontend/docs/fieldmon-tab2-mapper.png`](frontend/docs/fieldmon-tab2-mapper.png) |
+| Tab 3 — Relations Builder | [`frontend/docs/fieldmon-tab3-relations.png`](frontend/docs/fieldmon-tab3-relations.png) |
+| Tab 4 — 3D Digital Twin | [`frontend/docs/fieldmon-tab4-twin.png`](frontend/docs/fieldmon-tab4-twin.png) |
+| Tab 5 — Settings & DB | `frontend/docs/fieldmon-tab5-settings.png` |
+
+---
+
+## 2. 기능 개요
+
+### Tab 1 — Live Monitor (라이브 모니터)
+
+- 10대 설비 카드 그리드 — 온라인 LED, 슬레이브 주소, 포인트별 실측값 + 미니 게이지 + 단위
+- 경보 발생 시 값이 빨갛게 강조되고, 상단 상태 바의 알람 카운터가 증가
+- **Raw Hex 콘솔** — 수신 프레임을 `타임스탬프 · 슬레이브 주소 · HEX · 파싱 요약` 으로 표시
+  - 일시정지 / 텍스트 필터 / 클리어 지원
+  - 패킷은 최대 300줄까지 누적 (중복 제거 키 `ts|slave|hex`)
+- 상단 상태 바 — WS 연결 상태 · 초당 패킷 수(pps) · 온라인/전체 · 알람 · 시뮬레이터 토글
+
+### Tab 2 — Device & Data Mapper (기기·데이터 정의)
+
+- 기기 CRUD — 슬레이브 주소(1~247), 3D 좌표(`pos_x/y/z`), `mesh_id`
+- 데이터 포인트 CRUD — 이름, `byte_index`, `byte_length`, `data_type`, `scale`, 단위, 경보 하한/상한
+  - `byte_length` 는 `data_type` 의 자연 길이와 **반드시 일치**해야 합니다 (서버 400)
+  - 경계 해제는 `alarm_min` / `alarm_max` 를 `null` 로 보내면 됩니다
+- **바이트 테스터** — 최근 수신 프레임을 헤더 / 페이로드 / CRC 로 시각화
+  - 페이로드 바이트를 클릭하면 그 오프셋으로 포인트 정의를 바로 만들 수 있습니다
+
+### Tab 3 — Data Correlation & Flow Builder (관계 빌더)
+
+- 데이터 상관관계 CRUD — 소스 포인트, 조건(`> < >= <= == !=`), 임계값, HEX 색상
+- 조건 요약 문자열을 한 곳(`lib/relations.ts`)에서 생성 — 목록 카드와 폼 미리보기가 같은 포맷
+  - 예: `사출성형 펌프 A · 베어링 온도 >= 77.25 → 냉각팬 1호기 · 팬 RPM`
+- 활성 관계는 백엔드가 계산해 WS 스냅샷으로 내려줍니다 (프런트에서 재계산하지 않음)
+
+### Tab 4 — 3D Digital Twin (3D 디지털 트윈)
+
+- three.js 기반 3D 설비 배치도 — 그리드, 조명, 그림자, OrbitControls
+- 기기 박스 색상 = 상태 (정상 `#34d399` / 경계 `#f59e0b` / 알람 `#ef4444`)
+- 활성 관계는 광휘 튜브 + 흐르는 파티클로 표시
+- 기기 클릭 → 우측 패널에 포인트 상세 (알람 · 선택 · 호버 기기만 라벨 표시)
+- Bloom / 자동회전 / 시점 리셋 버튼, FPS HUD
+- three.js 번들은 `React.lazy` 로 분리 — Tab 4 를 처음 열 때만 로드됩니다
+
+### Tab 5 — Communication & DB Settings (통신 설정·DB 관리)
+
+- **시리얼 설정 폼** — 포트명(OS 포트 조회 버튼 포함), baudrate(9600~115200), data bits(7/8),
+  parity(N/E/O), stop bits(1/2), 프레임 타임아웃(ms) → `PUT /api/serial/config`
+  - 저장하면 DB `serial_configs` 행에 반영되고 백엔드 로그에 남습니다
+- **시뮬레이터 토글** — `POST /api/serial/simulator`
+  - "끄면 실기기가 있어야 동작합니다" 안내 문구 + 현재 설정 포트 표시
+- **DB 관리**
+  - 통계 — `telemetry_logs` 건수, 마지막 패킷 시각, 총 패킷, 온라인 기기 (실시간 갱신)
+  - 백업 — `GET /api/db/backup` → 브라우저 다운로드 (SQLite 백업 API로 일관된 스냅샷 생성)
+  - 초기화 — `POST /api/db/reset` → 확인 다이얼로그를 거쳐 **초기 시드로 복원**
+    (AUTOINCREMENT 카운터까지 되돌려 재현 가능한 상태로 만듭니다)
+
+---
+
+## 3. 아키텍처
+
+```
+┌──────────────────────────── 브라우저 ────────────────────────────┐
+│  React 19 + Zustand + Tailwind v4 (5탭 단일 페이지)               │
+│                                                                   │
+│  Tab1 Live    Tab2 Mapper    Tab3 Relations   Tab4 3D     Tab5    │
+│  Monitor      CRUD/Byte     조건 빌더        Twin      Settings   │
+│      │            │             │              │          │        │
+│      └────────────┴──────┬──────┴──────────────┴──────────┘        │
+│                           │                                       │
+│                 REST /api/*  (fetch)      WebSocket /ws/telemetry  │
+└───────────────────────────┼───────────────────────────────────────┘
+                            │  Vite dev proxy (5173 → 8710)
+┌───────────────────────────┼───────────────────────────────────────┐
+│  FastAPI (uvicorn, 127.0.0.1:8710)                                │
+│  ├─ routes.py    REST 엔드포인트                                  │
+│  ├─ main.py      수신 파이프라인 · WS 브로드캐스트(0.3s) · 수명주기│
+│  ├─ engine.py    프레임 파서 · CRC16 · 값 인코딩/디코딩            │
+│  │               관계 평가(히스테리시스 포함)                        │
+│  ├─ db.py        SQLite 스키마 + 시드 데이터                       │
+│  └─ serial       pyserial 실수신 경로 (시뮬레이터 OFF 시)           │
+└───────────────────────────┬───────────────────────────────────────┘
+                            │
+                    SQLite  backend/data/fieldmon.db
+```
+
+### 3.1 백엔드
+
+| 파일 | 역할 |
+|---|---|
+| `backend/app/main.py` | 앱 수명주기, 기기/포인트 캐시, 패킷 처리 파이프라인, WS 브로드캐스트 |
+| `backend/app/routes.py` | REST 엔드포인트 + WebSocket 라우트 |
+| `backend/app/engine.py` | 프레임 포맷, CRC16(Modbus), 값 인코딩/디코딩, 관계 평가 |
+| `backend/app/db.py` | SQLite 스키마 5개 테이블 + 시드 데이터 |
+
+**수신 파이프라인** — 프레임 수신 → `parse_frame()` (CRC 검증) → 포인트 디코딩 →
+경보 판정 → `telemetry_logs` 기록 → `evaluate_relations()` → WS 스냅샷 broadcast.
+
+**타이밍** — 시뮬레이터는 **0.45초**마다 패킷을 만들고, WS 스냅샷은 **0.3초**마다 방송합니다.
+두 주기가 달라서 스냅샷 2회 차분만 보면 pps가 0 ↔ 3.3 으로 출렁입니다.
+프런트는 4초 롤링 윈도우 평균으로 pps를 계산해 이 요동을 없앴습니다.
+
+**관계 히스테리시스** — `evaluate_relations()` 는 이미 활성인 관계에 대해
+임계값 − 마진(`RELATION_MARGIN_RATIO=0.03` / `RELATION_MARGIN_MIN=0.5`) 안에서
+유지하고, 비활성 관계는 기존 엄격 임계값으로만 활성화합니다(Smith trigger).
+임계값 근처에서 링크가 매 스냅샷마다 깜빡이는 문제를 막습니다.
+
+### 3.2 프론트엔드
+
+| 파일 | 역할 |
+|---|---|
+| `src/store.ts` | 전역 Zustand 스토어 + WS 소켓 수명주기 + REST 클라이언트 |
+| `src/settingsStore.ts` | Tab 5 전용 스토어 (설정 · 통계 · 포트) |
+| `src/mapperStore.ts` | Tab 2/3 공통 스토어 (기기·포인트·관계 목록) |
+| `src/types.ts` | 백엔드 응답 모델 (snake_case 유지 — 탭 간 매핑 규칙) |
+| `src/lib/` | 바이트 해석(`bytes.ts`), 관계 요약(`relations.ts`), 포맷 유틸 |
+| `src/components/` | UI 컴포넌트 (탭별 폴더로 분리) |
+
+- 라우팅은 `react-router` 없이 Zustand `activeTab` 상태 기반 (스택 고정)
+- `three.js` 는 `React.lazy` 로 코드 스플리팅 — 초기 번들에서 제외
+- WS 재연결은 지수 백오프(1초 → 1.8배 → 최대 15초) + 지터 — 탭 다수 동시 재연결 시 백엔드 쏠림 방지
+
+### 3.3 DB 스키마
+
+5개 테이블. `ON DELETE CASCADE` 로 참조 정합을 보장합니다.
+
+| 테이블 | 내용 | 삭제 규칙 |
+|---|---|---|
+| `serial_configs` | 통신 설정 (id=1 단일 행) | 초기화 시 유지 |
+| `devices` | 기기 (슬레이브 주소 1~247 UNIQUE, 3D 좌표) | 포인트·관계 cascade |
+| `data_points` | 데이터 포인트 (byte_index/length/type/scale/경계) | 기기 삭제 시 cascade |
+| `data_relations` | 상관관계 (조건·임계값·색상) | 포인트 삭제 시 cascade |
+| `telemetry_logs` | 수신 로그 (원시 HEX + 해석 JSON) | 기기 삭제 시 `SET NULL` |
+
+> **주의**: 기기를 삭제하면 그 기기의 포인트와, 그 포인트를 참조하는 관계까지 함께 지워집니다.
+> Tab 2 의 삭제 확인 다이얼로그가 이 사실을 사용자에게 고지합니다.
+
+### 3.4 프레임 포맷
+
+```
+ 0x7E │ addr │ 0x03 │ len │  payload[len]   │  CRC16 (LE, Modbus)  │ 0x7E
+  STX  │ 1B   │ func │ 1B  │  데이터 영역   │        2B            │  STX
+```
+
+- `7E` — 프레임 시작/끝 바이트
+- `addr` — RS-485 슬레이브 주소 (1~247)
+- `0x03` — 기능 코드 (Read Holding Registers)
+- `len` — 페이로드 바이트 수
+- `payload` — 데이터 영역 (`byte_index` 는 **이 영역 기준** 오프셋 — 헤더·CRC 제외)
+- `CRC16` — Modbus CRC, 리틀 엔디언. `addr|func|len|payload` 에 대해 계산
+
+**지원 데이터 타입과 자연 바이트 길이**
+
+| 타입 | 길이 | 타입 | 길이 |
+|---|---|---|---|
+| `INT8` / `UINT8` / `BIT` | 1 | `INT32` / `UINT32` / `FLOAT32` | 4 |
+| `INT16` / `UINT16` | 2 | | |
+
+`byte_length` 가 이 값과 다르면 백엔드는 **400** 으로 거절합니다.
+프런트도 `types.ts` 의 `DATA_TYPE_BYTES` 로 같은 규칙을 1차 검증합니다.
+
+**CRC 불일치 프레임은 버려집니다** — 형식이 깨진 프레임 하나가 수신 스트림 전체를
+막지 않도록, 파싱 실패는 예외가 아니라 `None` 을 반환합니다.
+
+### 3.5 시뮬레이터
+
+- 10대 공장 설비(사출성형 펌프 A, 냉각팬 1호기, 공기 컴프레서 A, 컨베이어 드라이브,
+  보일러 본체, 공조기 HVAC-1, 자가용 발전기, 진공 포장기, 칠러 CH-1, 메인 배전반)의
+  응답 프레임을 주기적으로 생성
+- 각 포인트는 사인/삼각 파형 + 노이즈 조합으로 값을 만들어냅니다
+- 일부 시나리오(드럼 온도 스파이크, 메인 전류 급증 등)는 `_SPIKE_SCENARIOS` 로
+  주기적으로 튀도록 만들어 **시드 관계 4개가 모두 실제로 발동**하게 합니다
+- 시뮬레이터가 ON이면 `serial_configs.simulator = 1` 로 DB에 저장되어
+  서버 재시작 후에도 같은 모드로 복귀합니다
+
+**실기기 연결 (아직 미구현)** — 현재 백엔드는 `pyserial` 를 **포트 목록 조회**
+(`serial.tools.list_ports`)에만 사용합니다. 시뮬레이터를 끄면 **실제 포트를 여는
+코드가 없어** 패킷이 들어오지 않고, 전 기기가 오프라인이 됩니다.
+실수신을 붙이려면 `engine.handle_frame()` 경로에 pyserial 리더를 연결하면 됩니다 —
+프레임 포맷·CRC 규약·포인트 디코딩은 이미 시뮬레이터와 공유합니다.
+
+---
+
+## 4. 실행법
+
+### 4.1 사전 준비
+
+- Python **3.13** 이상
+- Node.js **20** 이상 (22 LTS 권장)
+
+### 4.2 백엔드
+
+```bash
+cd backend
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# 개발 서버 (127.0.0.1:8710)
+uvicorn app.main:app --host 127.0.0.1 --port 8710
+```
+
+기동하면 자동으로 `backend/data/fieldmon.db` 에 스키마를 만들고
+시드 데이터(기기 10대 · 포인트 22개 · 관계 4개)를 넣습니다.
+
+```bash
+# 헬스체크
+curl http://127.0.0.1:8710/api/health
+# → {"ok":true,"service":"fieldmon","uptime_s":3.1}
+```
+
+| 환경 | 명령 |
+|---|---|
+| 개발(기본) | `uvicorn app.main:app --host 127.0.0.1 --port 8710` |
+| 자동 리로드 | `uvicorn app.main:app --host 127.0.0.1 --port 8710 --reload` |
+| DB 위치 변경 | `FIELDMON_DATA_DIR=/tmp/fieldmon uvicorn app.main:app --port 8710` |
+| 테스트 포함 설치 | `pip install -r requirements-dev.txt` |
+
+### 4.3 프론트엔드 (개발)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+→ **http://localhost:5173** 을 엽니다.
+
+> ⚠️ **`localhost` 로 접속하세요.** Vite 8 은 기본적으로 `[::1]:5173` (IPv6)에 바인딩합니다.
+> `127.0.0.1:5173` 은 다른 앱이 점유하고 있을 수 있어 접속이 되지 않습니다.
+
+Vite dev 서버가 `/api` 와 `/ws` 를 `127.0.0.1:8710` 으로 프록시하므로
+브라우저는 dev 오리진에만 접속합니다 — CORS · mixed-content 이슈가 없습니다.
+
+### 4.4 프로덕션 빌드 서빙
+
+```bash
+cd frontend
+npm run build        # tsc -b && vite build  →  frontend/dist/
+```
+
+`dist/` 는 정적 파일이므로 아무 정적 서버에나 올릴 수 있습니다.
+`vite preview` 는 dev 와 동일한 프록시를 붙여서 로컬에서 확인용으로 쓸 수 있습니다.
+
+```bash
+npm run preview      # http://localhost:4173  (프록시 포함)
+```
+
+**단일 포트로 같이 배포하기** — 백엔드와 프런트를 같은 오리진에 두고
+reverse proxy(nginx 등)로 `/api` 와 `/ws` 를 FastAPI 로 넘깁니다.
+프런트의 `VITE_WS_URL` 환경변수로 WebSocket 주소를 덮어쓸 수도 있습니다.
+
+```bash
+# 예: 프런트 빌드 시 WS 주소 지정
+VITE_WS_URL=wss://fieldmon.example.com/ws/telemetry npm run build
+```
+
+| 명령 | 용도 |
+|---|---|
+| `npm run dev` | Vite 개발 서버 (HMR) |
+| `npm run build` | 타입 체크 + 프로덕션 빌드 |
+| `npm run preview` | 빌드 결과 미리보기 (프록시 포함) |
+| `npm run lint` | oxlint 정적 분석 |
+| `npm run smoke:ws` | 브라우저 없이 WebSocket 스냅샷 스모크 테스트 |
+
+---
+
+## 5. API 요약
+
+모든 경로는 `/api` 접두사가 붙습니다. 요청·응답 필드는 **snake_case** 입니다.
+
+### 시스템
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| `GET` | `/api/health` | 헬스체크 · 업타임 |
+| `GET` | `/api/stats` | 총 패킷 · 온라인 기기 · 활성 관계 · 경보 · 로그 건수 · 마지막 패킷 시각 |
+| `GET` | `/api/logs?limit=&device_id=` | 수신 로그 (최신순) |
+| `WS` | `/ws/telemetry` | 실시간 스냅샷 (0.3초 주기) |
+
+### 시리얼 설정
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| `GET` | `/api/serial/config` | 현재 통신 설정 |
+| `PUT` | `/api/serial/config` | 설정 저장 (부분 갱신) |
+| `GET` | `/api/serial/ports` | OS 시리얼 포트 목록 |
+| `POST` | `/api/serial/simulator` | 시뮬레이터 ON/OFF — `{"enabled": true}` |
+| `POST` | `/api/serial/inject` | 원시 패킷 수동 주입 (디버깅) |
+
+### 기기 · 포인트 · 관계
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| `GET` `POST` | `/api/devices` | 기기 목록 / 생성 |
+| `PUT` `DELETE` | `/api/devices/{id}` | 기기 수정 / 삭제 (포인트·관계 cascade) |
+| `GET` `POST` | `/api/datapoints` | 포인트 목록(`?device_id=`) / 생성 |
+| `PUT` `DELETE` | `/api/datapoints/{id}` | 포인트 수정 / 삭제 (관계 cascade) |
+| `GET` `POST` | `/api/relations` | 관계 목록 / 생성 |
+| `PUT` `DELETE` | `/api/relations/{id}` | 관계 수정 / 삭제 |
+
+### DB 관리
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| `GET` `POST` | `/api/db/backup` | 일관된 SQLite 스냅샷 다운로드 (`FileResponse`) |
+| `POST` | `/api/db/reset` | 초기 시드로 복원 (로그·카운터·AUTOINCREMENT 초기화) |
+
+**주요 상태 코드** — `400` 잘못된 값(타입 불일치 · 범위 초과 · 존재하지 않는 FK),
+`404` 없는 리소스, `409` 중복(슬레이브 주소 등), `500` 예상치 못한 오류.
+
+<details>
+<summary>응답 예시</summary>
+
+```jsonc
+// GET /api/stats
+{
+  "total_packets": 2598,
+  "devices_online": 10,
+  "devices_total": 10,
+  "relations_active": 1,
+  "simulator": true,
+  "alarms": 0,
+  "telemetry_logs": 1049,
+  "last_packet_ts": "2026-11-21 00:22:02"
+}
+
+// GET /api/serial/config
+{
+  "id": 1,
+  "port": "/dev/ttyUSB0",
+  "baudrate": 115200,
+  "data_bits": 8,
+  "parity": "N",
+  "stop_bits": 1,
+  "frame_timeout_ms": 50,
+  "simulator": 1,
+  "updated_at": "2026-11-20 13:38:17"
+}
+```
+
+</details>
+
+---
+
+## 6. 검증 스크립트
+
+```bash
+cd backend
+source .venv/bin/activate
+
+python -m unittest discover -s tests    # 단위·통합 테스트
+bash scripts/smoke_test.sh              # REST 왕복
+bash scripts/verify_runtime.sh          # 시뮬레이터 토글 · DB 초기화
+python scripts/ws_check.py              # WS 스냅샷 필드 검증
+python scripts/relation_check.py        # 관계 활성 + 대상 기기 반응
+python scripts/relation_verify.py       # 관계 전환 간격(히스테리시스) 계측
+```
+
+프론트엔드:
+
+```bash
+cd frontend
+npm run lint      # oxlint — 0 warnings / 0 errors
+npm run build     # tsc -b && vite build
+npm run smoke:ws  # WS 스냅샷 수신 스모크 (백엔드 venv 필요)
+```
+
+---
+
+## 7. 문제해결
+
+### 백엔드가 기동되지 않는다 / 모듈을 못 찾는다
+
+Hermes 같은 도구 환경에서는 `PYTHONPATH` 에 다른 site-packages 가 섞여
+백엔드 venv 를 가리는 경우가 있습니다. `PYTHONPATH` 를 비우고 실행하세요.
+
+```bash
+cd backend
+env -u PYTHONPATH .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8710
+```
+
+### 프론트엔드에 API 호출이 실패한다 (CORS / ECONNREFUSED)
+
+1. **백엔드가 떠 있는지 확인** — `curl http://127.0.0.1:8710/api/health`
+2. **Vite 프록시를 쓰고 있는지 확인** — 프런트는 `/api/...` 상대경로만 호출합니다.
+   프록시가 빠져 있으면 `frontend/vite.config.ts` 의 `server.proxy` 를 확인하세요.
+3. **직접 백엔드를 호출할 때만 CORS가 걸립니다** — 백엔드는
+   `http://localhost:5173`, `http://127.0.0.1:5173` 만 허용합니다.
+   다른 오리진이 필요하면 `backend/app/main.py` 의 `allow_origins` 에 추가하세요.
+
+### 브라우저에 페이지가 안 뜬다 (빈 화면)
+
+- `http://localhost:5173` 으로 접속했는지 확인하세요. `127.0.0.1:5173` 은
+  Vite 8 이 점유하지 않으며, 다른 앱이 이미 쓰고 있을 수 있습니다.
+- 포트 충돌 시 `frontend/vite.config.ts` 의 `server.port` 를 바꾸세요.
+
+### 시리얼 포트를 못 연다 (권한 / 장치가 없음)
+
+- **Linux**: 사용자 그룹에 추가 — `sudo usermod -aG dialout $USER` (재로그인 필요)
+- **macOS**: `/dev/tty.usbserial-*` 같은 이름이 OS 마다 다릅니다.
+  `curl http://127.0.0.1:8710/api/serial/ports` 로 실제 포트 이름을 확인하세요.
+- **장치가 없음**: 테스트 단계에서는 **시뮬레이터를 켜 두세요**.
+  Tab 5 의 "Data Source" 패널, 또는 Tab 1 상단 상태 바의 스위치로 켤 수 있습니다.
+- **주의**: 현재 백엔드는 포트 **목록 조회**만 하고 실제 포트를 여지는 않습니다
+  ([3.5](#35-시뮬레이터) 참고). 시뮬레이터를 끄면 수신은 정지됩니다.
+
+### 시뮬레이터를 껐다가 안 켜진다
+
+- Tab 5 의 스위치는 `POST /api/serial/simulator` 로 **DB에도 저장**합니다
+  (`serial_configs.simulator`). 서버 재시작 후에도 같은 상태로 복귀합니다.
+- 수신이 멈춘 것은 WS 연결이 아니라 백엔드 시뮬레이터가 꺼진 경우입니다.
+  `curl http://127.0.0.1:8710/api/stats` 의 `simulator` 필드를 확인하세요.
+
+### 기기가 계속 오프라인으로 뜬다
+
+- 기기는 마지막 프레임 수신 후 `ONLINE_TIMEOUT_S`(8초) 안에 다시 프레임을
+  받아야 온라인으로 표시됩니다.
+- 시뮬레이터가 꺼져 있거나 포트가 열리지 않으면 전부 오프라인이 됩니다.
+- 수신 주기와 WS 방송 주기가 달라(0.45초 / 0.3초) **연속 스냅샷 2회차에
+  `total_packets` 차이가 0일 수 있습니다.** 스트림 단절 판단은 단일 차분 대신
+  여러 스냅샷을 합산하세요.
+
+### 관계 링크가 깜빡인다
+
+- 히스테리시스(dead-band)가 적용되어 있습니다. 그래도 임계값 근처에서
+  간헐적으로 전환된다면 `backend/app/engine.py` 의 `RELATION_MARGIN_RATIO` /
+  `RELATION_MARGIN_MIN` 값을 키우세요.
+- `backend/scripts/relation_verify.py` 로 전환 간격을 계측할 수 있습니다.
+
+### DB를 처음 상태로 되돌리고 싶다
+
+- Tab 5 → "Database Management" → **초기 시드로 복원** (확인 다이얼로그 통과)
+- 또는 `curl -X POST http://127.0.0.1:8710/api/db/reset`
+- 백업은 `curl -OJ http://127.0.0.1:8710/api/db/backup`
+
+---
+
+## 8. 디렉터리 구조
+
+```
+fieldmon/
+├── README.md                     ← 이 문서 (프로젝트 전체 안내)
+├── backend/
+│   ├── app/
+│   │   ├── main.py               # 앱 수명주기 · 수신 파이프라인 · WS 브로드캐스트
+│   │   ├── routes.py             # REST + WebSocket 라우트
+│   │   ├── engine.py             # 프레임 · CRC16 · 디코딩 · 관계 평가
+│   │   └── db.py                 # SQLite 스키마 + 시드 데이터
+│   ├── scripts/                  # smoke_test · verify_runtime · ws_check · relation_check
+│   ├── tests/                    # test_engine.py · test_api.py
+│   ├── requirements.txt          # 런타임 의존성
+│   ├── requirements-dev.txt      # 개발/테스트 의존성
+│   ├── README.md                 # 백엔드 전용 상세 문서
+│   └── data/                     # fieldmon.db (git 제외)
+└── frontend/
+    ├── src/
+    │   ├── App.tsx               # 5탭 라우팅 (Zustand 상태 기반)
+    │   ├── store.ts              # 전역 스토어 · WS 소켓 · REST 클라이언트
+    │   ├── settingsStore.ts      # Tab 5 스토어
+    │   ├── mapperStore.ts        # Tab 2/3 스토어
+    │   ├── types.ts              # 백엔드 응답 모델 (snake_case)
+    │   ├── tabs/                 # MonitorTab · DevicesTab · RelationsTab · TwinTab · SettingsTab
+    │   ├── components/           # UI 컴포넌트 (mapper / relations / settings / three)
+    │   └── lib/                  # 바이트 해석 · 관계 요약 · 포맷 유틸
+    ├── docs/                     # 스크린샷
+    └── package.json
+```
+
+---
+
+## 라이선스
+
+내부 프로젝트 — Fieldbus Monitoring Framework.

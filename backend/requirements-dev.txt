@@ -1,0 +1,7 @@
+# FieldMon 백엔드 개발/테스트 의존성
+# 설치: pip install -r requirements-dev.txt
+# (런타임 의존성 + 테스트 도구)
+
+-r requirements.txt
+
+httpx>=0.27             # FastAPI TestClient 사용 (tests/test_api.py)

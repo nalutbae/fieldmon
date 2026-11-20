@@ -2,11 +2,12 @@
 
 import asyncio
 import json
+import math
 import os
 import shutil
 import time
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import aiosqlite
@@ -21,6 +22,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("FIELDMON_DATA_DIR", BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "fieldmon.db"
 
+# 기기가 마지막 패킷을 보인 뒤 "오프라인"으로 판정하는 유예 시간.
+# 시뮬레이터는 등록 기기를 라운드로빈(0.45초/대)으로 돌리므로 동일 기기의
+# 재보고 주기는 기기수 × 0.45초다(10대 → 4.5초). 이 값이 주기보다 짧으면
+# 온라인 표시가 깜빡이므로 여유를 둔다.
+ONLINE_TIMEOUT_S = 8.0
+
+# 활성 관계 조건이 성립했을 때 대상 기기가 값을 끌어올리는 배율.
+# (예: 펌프 베어링 과열 → 냉각팬 가속, 보일러 과열 → 펌프 가압)
+RELATION_BOOST = 1.35
+
 STATE: dict = {
     "db": None,
     "cache": {"devices": [], "points": [], "relations": []},
@@ -28,6 +39,8 @@ STATE: dict = {
     "packets": deque(maxlen=80),
     "total_packets": 0,
     "active_relations": set(),
+    # 관계 활성 판정 히스테리시스 상태 (relation_id → 이전 판정에서 활성이었는가)
+    "relation_latch": {},
     "ws_clients": set(),
     "simulator": engine.Simulator(interval_s=0.45),
     "started_at": time.time(),
@@ -40,21 +53,42 @@ async def get_db() -> aiosqlite.Connection:
 
 # ---------- 캐시 & 파이프라인 ----------
 
+async def fetch_dicts(db, sql: str, params=()) -> list[dict]:
+    """SELECT 결과를 dict 리스트로 돌려준다.
+
+    컬럼 목록을 하드코딩하지 않으므로 스키마에 컬럼이 추가돼도 깨지지 않는다.
+    """
+    cur = await db.execute(sql, params)
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, row)) for row in await cur.fetchall()]
+
+
 async def refresh_cache():
     db = STATE["db"]
-    devs = await (await db.execute("SELECT id, slave_address, name, description, pos_x, pos_y, pos_z, mesh_id FROM devices ORDER BY slave_address")).fetchall()
-    points = await (await db.execute("SELECT * FROM data_points ORDER BY device_id, byte_index")).fetchall()
-    rels = await (await db.execute("SELECT * FROM data_relations")).fetchall()
-    STATE["cache"] = {
-        "devices": [dict(zip(["id", "slave_address", "name", "description", "pos_x", "pos_y", "pos_z", "mesh_id"], d)) for d in devs],
-        "points": [dict(zip(["id", "device_id", "name", "byte_index", "byte_length", "data_type", "scale", "unit", "alarm_min", "alarm_max"], p)) for p in points],
-        "relations": [dict(zip(["id", "source_point_id", "target_point_id", "condition_op", "threshold", "description", "color"], r)) for r in rels],
-    }
+    devs = await fetch_dicts(db, "SELECT id, slave_address, name, description, pos_x, pos_y, pos_z, mesh_id FROM devices ORDER BY slave_address")
+    points = await fetch_dicts(db, "SELECT * FROM data_points ORDER BY device_id, byte_index")
+    rels = await fetch_dicts(db, "SELECT * FROM data_relations")
+    STATE["cache"] = {"devices": devs, "points": points, "relations": rels}
+    # 삭제된 관계의 히스테리시스 상태가 남으면 새 관계 id가 재사용될 때 오염된다
+    live_rel_ids = {r["id"] for r in rels}
+    for stale_id in [k for k in STATE["relation_latch"] if k not in live_rel_ids]:
+        STATE["relation_latch"].pop(stale_id, None)
+    # 시뮬레이터는 실제 등록된 기기만 폴링한다 (slave 1~10 고정 아님).
+    # 데이터 포인트가 아직 없는 기기는 송출할 값이 없으므로 라운드로빈에서 제외한다.
+    with_points = {p["device_id"] for p in points}
+    STATE["simulator"].slaves = [d["slave_address"] for d in devs if d["id"] in with_points] or list(range(1, 11))
 
 
 def device_by_slave(slave: int):
     for d in STATE["cache"]["devices"]:
         if d["slave_address"] == slave:
+            return d
+    return None
+
+
+def device_by_id(device_id: int):
+    for d in STATE["cache"]["devices"]:
+        if d["id"] == device_id:
             return d
     return None
 
@@ -66,21 +100,65 @@ def point_by_id(pid: int):
     return None
 
 
+def relation_by_id(rid: int):
+    for r in STATE["cache"]["relations"]:
+        if r["id"] == rid:
+            return r
+    return None
+
+
 def device_name(did: int) -> str:
-    for d in STATE["cache"]["devices"]:
-        if d["id"] == did:
-            return d["name"]
-    return f"dev#{did}"
+    d = device_by_id(did)
+    return d["name"] if d else f"dev#{did}"
+
+
+def evaluate_relations(now: float | None = None) -> set[int]:
+    """최신값과 신선도로부터 활성 관계 id 집합을 계산한다.
+
+    시뮬레이터가 멈추면 소스 기기의 값이 오래되어 관계도 자동으로 비활성화된다
+    (멈춘 뒤에도 링크가 계속 켜져 있으면 화면을 속인다).
+
+    히스테리시스: 값이 임계값 근처를 오갈 때 관계가 매 스냅샷마다 켜졌다 꺼지는
+    깜빡임을 막기 위해, 한 번 켜진 관계는 "해제 임계값"까지 값이 물러나야 꺼진다.
+    이전 판정 결과는 STATE["relation_latch"] 에 기억한다.
+    """
+    now = time.time() if now is None else now
+    active: set[int] = set()
+    latch: dict[int, bool] = STATE["relation_latch"]
+    for rel in STATE["cache"]["relations"]:
+        rid = rel["id"]
+        src_pt = point_by_id(rel["source_point_id"])
+        if not src_pt:
+            latch.pop(rid, None)
+            continue
+        dev = STATE["latest"].get(src_pt["device_id"])
+        if not dev or (now - dev["last_seen"]) > ONLINE_TIMEOUT_S:
+            # 소스 기기가 사라지면 즉시 해제한다 (오래된 값으로 링크를 붙들지 않는다)
+            latch.pop(rid, None)
+            continue
+        src = dev["values"].get(rel["source_point_id"])
+        if not src:
+            continue
+        was_active = latch.get(rid, False)
+        if engine.compare_hysteresis(
+            rel["condition_op"], src["value"], rel["threshold"], was_active
+        ):
+            active.add(rid)
+            latch[rid] = True
+        else:
+            latch.pop(rid, None)
+    return active
 
 
 async def process_frame(frame: bytes, trust_raw: bool = True):
+    """프레임 1개를 처리한다. (성공 여부, 사유) 를 돌려준다."""
     parsed = engine.parse_frame(frame)
     if not parsed:
-        return
+        return False, "형식 오류 또는 CRC 불일치"
     addr, payload = parsed
     dev = device_by_slave(addr)
     if not dev:
-        return
+        return False, f"등록되지 않은 slave 주소 {addr}"
     points = [p for p in STATE["cache"]["points"] if p["device_id"] == dev["id"]]
 
     now = time.time()
@@ -95,6 +173,9 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         try:
             v = engine.decode_value(raw, p["data_type"]) * p["scale"]
         except Exception:
+            continue
+        if not math.isfinite(v):
+            # NaN/Inf는 JSON "NaN"으로 직렬화돼 프런트 JSON.parse 를 깨뜨린다 → 제외
             continue
         alarm = None
         if p["alarm_max"] is not None and v > p["alarm_max"]:
@@ -122,20 +203,8 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
     STATE["total_packets"] += 1
     raw_hex = frame.hex(" ").upper()
 
-    # 관계 평가
-    active = set()
-    for rel in STATE["cache"]["relations"]:
-        src = values_by_id.get(rel["source_point_id"])
-        tgt = values_by_id.get(rel["target_point_id"])
-        if src is None:
-            # 소스가 다른 디바이스일 수 있음 → 전체 latest에서 조회
-            src_pt = point_by_id(rel["source_point_id"])
-            if src_pt:
-                srcdev = STATE["latest"].get(src_pt["device_id"])
-                src = srcdev["values"].get(rel["source_point_id"]) if srcdev else None
-        if src and engine.compare(rel["condition_op"], src["value"], rel["threshold"]):
-            active.add(rel["id"])
-    STATE["active_relations"] = active
+    # 관계 평가 — 최신값 기준으로 다시 계산 (프레임마다 교체되므로 오래된 상태가 남지 않는다)
+    STATE["active_relations"] = evaluate_relations(now)
 
     STATE["packets"].appendleft({
         "ts": now,
@@ -154,6 +223,53 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
     if STATE["total_packets"] % 50 == 0:
         await db.execute("DELETE FROM telemetry_logs WHERE id < (SELECT MAX(id) FROM telemetry_logs) - 1000")
     await db.commit()
+    return True, "ok"
+
+
+def fallback_value(point: dict, t: float) -> float:
+    """웨이브 정의가 없는 포인트용 기본 파형 (알람 범위 중간값 기준).
+
+    사용자가 Tab2에서 새로 만든 포인트도 0이 아니라 그럴듯한 값으로 흐른다.
+    """
+    lo = point["alarm_min"] if point["alarm_min"] is not None else 0.0
+    hi = point["alarm_max"] if point["alarm_max"] is not None else lo + 100.0
+    if hi <= lo:
+        hi = lo + 1.0
+    mid = (lo + hi) / 2.0
+    span = (hi - lo) * 0.25
+    phase = point.get("id") or 0
+    return max(lo, min(hi, mid + span * math.sin(2 * math.pi * t / 30.0 + phase)))
+
+
+def apply_relation_boost(value: float, point: dict) -> float:
+    """활성 관계 조건이 성립했을 때 대상 값을 가동(상승)시킨다.
+
+    알람 상한을 넘지 않도록 제한해 값이 무한 증폭되지 않게 한다.
+    """
+    v = value * RELATION_BOOST
+    hi = point.get("alarm_max")
+    lo = point.get("alarm_min")
+    if hi is not None:
+        v = min(v, hi)
+    if lo is not None:
+        v = max(v, lo)
+    return v
+
+
+def relation_boosted_point_ids(slave: int) -> set[int]:
+    """활성 관계로 인해 가동해야 하는 대상 포인트 id (대상 기기 = slave)."""
+    out: set[int] = set()
+    for rid in evaluate_relations():
+        rel = relation_by_id(rid)
+        if not rel:
+            continue
+        tgt_pt = point_by_id(rel["target_point_id"])
+        if not tgt_pt:
+            continue
+        tgt_dev = device_by_id(tgt_pt["device_id"])
+        if tgt_dev and tgt_dev["slave_address"] == slave:
+            out.add(tgt_pt["id"])
+    return out
 
 
 async def simulator_handler(slave: int, values: dict[str, float]):
@@ -162,10 +278,26 @@ async def simulator_handler(slave: int, values: dict[str, float]):
     if not dev:
         return
     points = [p for p in STATE["cache"]["points"] if p["device_id"] == dev["id"]]
+    if not points:
+        return
+    boosted = relation_boosted_point_ids(slave)
+    now = time.time()
     payload = bytearray(max((p["byte_index"] + p["byte_length"] for p in points), default=0))
     for p in points:
-        v = values.get(p["name"], 0.0)
-        raw = engine.encode_value(v, p["data_type"], p["scale"])
+        v = values.get(p["name"])
+        if v is None:
+            v = fallback_value(p, now)
+        if p["id"] in boosted:
+            v = apply_relation_boost(v, p)
+        try:
+            raw = engine.encode_value(v, p["data_type"], p["scale"])
+        except Exception as exc:
+            # 포인트 하나의 정의 오류로 기기 전체가 침묵하지 않도록 해당 포인트만 건너뛴다
+            print(f"[simulator] {dev['name']}/{p['name']} 인코딩 실패(스킵): {exc}", flush=True)
+            continue
+        if len(raw) != p["byte_length"]:
+            print(f"[simulator] {dev['name']}/{p['name']} 바이트 길이 불일치(스킵): {len(raw)} != {p['byte_length']}", flush=True)
+            continue
         payload[p["byte_index"]:p["byte_index"] + p["byte_length"]] = raw
     frame = engine.build_frame(slave, bytes(payload))
     await process_frame(frame)
@@ -175,11 +307,13 @@ async def simulator_handler(slave: int, values: dict[str, float]):
 
 def build_snapshot():
     now = time.time()
+    active_ids = evaluate_relations(now)
+    STATE["active_relations"] = active_ids
     devices_out = []
     for d in STATE["cache"]["devices"]:
         live = STATE["latest"].get(d["id"])
         items = live["items"] if live else []
-        online = bool(live) and (now - live["last_seen"]) < 5.0
+        online = bool(live) and (now - live["last_seen"]) < ONLINE_TIMEOUT_S
         alarms = sum(1 for v in items if v["alarm"])
         devices_out.append({
             "id": d["id"],
@@ -195,15 +329,17 @@ def build_snapshot():
         })
     active = []
     for rel in STATE["cache"]["relations"]:
-        if rel["id"] in STATE["active_relations"]:
+        if rel["id"] in active_ids:
+            src_pt = point_by_id(rel["source_point_id"])
+            tgt_pt = point_by_id(rel["target_point_id"])
             active.append({
                 "id": rel["id"],
                 "source_point_id": rel["source_point_id"],
                 "target_point_id": rel["target_point_id"],
                 "description": rel["description"],
                 "color": rel["color"],
-                "source_device_id": point_by_id(rel["source_point_id"])["device_id"] if point_by_id(rel["source_point_id"]) else None,
-                "target_device_id": point_by_id(rel["target_point_id"])["device_id"] if point_by_id(rel["target_point_id"]) else None,
+                "source_device_id": src_pt["device_id"] if src_pt else None,
+                "target_device_id": tgt_pt["device_id"] if tgt_pt else None,
             })
     return {
         "type": "snapshot",
@@ -249,10 +385,15 @@ async def lifespan(app: FastAPI):
     row = await (await db.execute("SELECT simulator FROM serial_configs WHERE id=1")).fetchone()
     if row and row[0] == 1:
         STATE["simulator"].start(simulator_handler)
-    asyncio.create_task(broadcast_loop())
-    yield
-    STATE["simulator"].stop()
-    await db.close()
+    btask = asyncio.create_task(broadcast_loop())
+    try:
+        yield
+    finally:
+        btask.cancel()
+        with suppress(asyncio.CancelledError):
+            await btask
+        STATE["simulator"].stop()
+        await db.close()
 
 
 app = FastAPI(title="FieldMon API", lifespan=lifespan)
