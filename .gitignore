@@ -4,3 +4,4 @@ backend/data/
 .DS_Store
 *.pyc
 __pycache__/
+history/
