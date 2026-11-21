@@ -9,6 +9,9 @@ from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisc
 from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from urllib.parse import urlparse
+
+from . import alarms as alarms_mod
 from . import datasets as datasets_mod
 from . import engine
 from . import main as state
@@ -968,6 +971,241 @@ async def tag_stats(tag_id: int, window: str = "3600s"):
 
 
 
+# ---------- 알람 액션 (규칙/이력) ----------
+
+_TRIGGERS = ("alarm", "warning", "recovered", "any")
+_ACTION_TYPES = ("webhook", "set_tag")
+
+
+def _rule_row(r, cols):
+    d = dict(zip(cols, r))
+    d["enabled"] = bool(d.get("enabled"))
+    return d
+
+
+async def _fetch_rule(db, rule_id: int):
+    cur = await db.execute(
+        "SELECT r.id, r.name, r.description, r.enabled, r.tag_id, t.name AS tag_name,"
+        " r.trigger, r.action_type, r.action_target, r.action_payload, r.cooldown_s,"
+        " r.last_fired_at, r.last_result, r.created_at, r.updated_at"
+        " FROM alarm_rules r LEFT JOIN tags t ON t.id = r.tag_id WHERE r.id = ?",
+        (rule_id,),
+    )
+    row = await cur.fetchone()
+    if not row:
+        return None
+    d = dict(zip([c[0] for c in cur.description], row))
+    d["enabled"] = bool(d["enabled"])
+    return d
+
+
+def _validate_rule_payload(payload: dict, partial: bool = False) -> dict:
+    """규칙 페이로드 검증. partial=True 이면 제공된 필드만 검사한다."""
+    out: dict = {}
+
+    def _need(key):
+        return (not partial) or key in payload
+
+    if _need("name"):
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise HTTPException(400, "규칙 이름이 필요합니다")
+        out["name"] = name
+    if "description" in payload or not partial:
+        out["description"] = str(payload.get("description") or "")
+    if "enabled" in payload:
+        out["enabled"] = 1 if as_bool(payload.get("enabled"), True) else 0
+    if _need("tag_id"):
+        try:
+            out["tag_id"] = int(payload.get("tag_id"))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "tag_id 는 정수여야 합니다")
+    if _need("trigger"):
+        trig = str(payload.get("trigger") or "")
+        if trig not in _TRIGGERS:
+            raise HTTPException(400, f"trigger 는 {', '.join(_TRIGGERS)} 중 하나여야 합니다")
+        out["trigger"] = trig
+    if _need("action_type"):
+        at = str(payload.get("action_type") or "")
+        if at not in _ACTION_TYPES:
+            raise HTTPException(400, f"action_type 은 {', '.join(_ACTION_TYPES)} 중 하나여야 합니다")
+        out["action_type"] = at
+    if _need("action_target"):
+        out["action_target"] = str(payload.get("action_target") or "").strip()
+        if not out["action_target"]:
+            raise HTTPException(400, "action_target 가 필요합니다")
+    if "action_payload" in payload or not partial:
+        v = payload.get("action_payload")
+        out["action_payload"] = None if v is None else str(v)
+    if "cooldown_s" in payload or not partial:
+        try:
+            cd = int(payload.get("cooldown_s", 60))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "cooldown_s 는 정수(초)여야 합니다")
+        if cd < 0:
+            raise HTTPException(400, "cooldown_s 는 0 이상이어야 합니다")
+        out["cooldown_s"] = cd
+    return out
+
+
+async def _check_rule_semantics(db, data: dict, existing: dict | None = None) -> None:
+    """태그 존재·액션별 대상 유효성 검사 (생성/수정 공통)."""
+    tag_id = data.get("tag_id", existing["tag_id"] if existing else None)
+    action_type = data.get("action_type", existing["action_type"] if existing else None)
+    target = data.get("action_target", existing["action_target"] if existing else None)
+    payload_val = data.get("action_payload", existing.get("action_payload") if existing else None)
+
+    if tag_id is not None:
+        row = await (await db.execute("SELECT id FROM tags WHERE id=?", (tag_id,))).fetchone()
+        if not row:
+            raise HTTPException(404, f"태그 {tag_id} 없음")
+
+    if action_type == "webhook":
+        parsed = urlparse(str(target or ""))
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise HTTPException(400, "webhook URL 은 http:// 또는 https:// 로 시작해야 합니다")
+    elif action_type == "set_tag":
+        try:
+            tid = int(target)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "set_tag 대상은 태그 id(정수)여야 합니다")
+        row = await (await db.execute(
+            "SELECT id, name, source FROM tags WHERE id=?", (tid,))).fetchone()
+        if not row:
+            raise HTTPException(404, f"대상 태그 {tid} 없음")
+        if row[2] != "manual":
+            raise HTTPException(400, f"대상 태그 '{row[1]}' 은(는) 수동 입력 태그가 아닙니다")
+        if tag_id is not None and int(tag_id) == tid:
+            raise HTTPException(400, "규칙의 소스 태그와 같은 태그에는 쓸 수 없습니다")
+        try:
+            float(str(payload_val if payload_val is not None else "1").strip())
+        except ValueError:
+            raise HTTPException(400, "action_payload 는 숫자여야 합니다 (set_tag 값)")
+
+
+@router.get("/api/alarm-rules")
+async def list_alarm_rules():
+    db = state.STATE["db"]
+    cur = await db.execute(
+        "SELECT r.id, r.name, r.description, r.enabled, r.tag_id, t.name AS tag_name,"
+        " r.trigger, r.action_type, r.action_target, r.action_payload, r.cooldown_s,"
+        " r.last_fired_at, r.last_result, r.created_at, r.updated_at"
+        " FROM alarm_rules r LEFT JOIN tags t ON t.id = r.tag_id"
+        " ORDER BY r.id"
+    )
+    cols = [c[0] for c in cur.description]
+    rows = await cur.fetchall()
+    rules = []
+    for r in rows:
+        d = dict(zip(cols, r))
+        d["enabled"] = bool(d["enabled"])
+        rules.append(d)
+    return {"rules": rules}
+
+
+@router.post("/api/alarm-rules")
+async def create_alarm_rule(payload: dict):
+    data = _validate_rule_payload(payload, partial=False)
+    db = state.STATE["db"]
+    await _check_rule_semantics(db, data)
+    try:
+        cur = await db.execute(
+            "INSERT INTO alarm_rules (name, description, enabled, tag_id, trigger,"
+            " action_type, action_target, action_payload, cooldown_s)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (data["name"], data.get("description", ""), data.get("enabled", 1),
+             data["tag_id"], data["trigger"], data["action_type"],
+             data["action_target"], data.get("action_payload"), data.get("cooldown_s", 60)),
+        )
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, f"규칙 이름 '{data['name']}' 이(가) 이미 존재합니다")
+    return await _fetch_rule(db, cur.lastrowid)
+
+
+@router.patch("/api/alarm-rules/{rule_id}")
+async def update_alarm_rule(rule_id: int, payload: dict):
+    db = state.STATE["db"]
+    existing = await _fetch_rule(db, rule_id)
+    if not existing:
+        raise HTTPException(404, f"규칙 {rule_id} 없음")
+    data = _validate_rule_payload(payload, partial=True)
+    if not data:
+        return existing
+    merged = {**existing, **data}
+    await _check_rule_semantics(db, data, existing)
+    sets = ", ".join(f"{k}=?" for k in data)
+    params = list(data.values()) + [rule_id]
+    try:
+        await db.execute(
+            f"UPDATE alarm_rules SET {sets}, updated_at=datetime('now') WHERE id=?", params)
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, f"규칙 이름 '{data.get('name')}' 이(가) 이미 존재합니다")
+    return await _fetch_rule(db, rule_id)
+
+
+@router.delete("/api/alarm-rules/{rule_id}")
+async def delete_alarm_rule(rule_id: int):
+    db = state.STATE["db"]
+    cur = await db.execute("DELETE FROM alarm_rules WHERE id=?", (rule_id,))
+    if cur.rowcount == 0:
+        await db.rollback()
+        raise HTTPException(404, f"규칙 {rule_id} 없음")
+    await db.commit()
+    # 런타임 쿨다운 키도 정리
+    state.STATE.get("alarm_rule_fired", {}).pop(rule_id, None)
+    return {"ok": True}
+
+
+@router.post("/api/alarm-rules/{rule_id}/test")
+async def test_alarm_rule(rule_id: int):
+    db = state.STATE["db"]
+    try:
+        result = await alarms_mod.fire_rule_now(db, state.STATE, rule_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc).strip("'"))
+    return {"ok": not result.startswith("error"), "result": result}
+
+
+@router.get("/api/alarm-events")
+async def list_alarm_events(limit: int = 200, tag_id: int | None = None):
+    limit = max(1, min(int(limit), 1000))
+    db = state.STATE["db"]
+    sql = "SELECT id, ts, tag_id, tag_name, from_alarm, to_alarm, value FROM alarm_events"
+    args: list = []
+    if tag_id is not None:
+        sql += " WHERE tag_id = ?"
+        args.append(tag_id)
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(limit)
+    rows = await (await db.execute(sql, args)).fetchall()
+    return {"events": [
+        {"id": r[0], "ts": r[1], "tag_id": r[2], "tag_name": r[3],
+         "from_alarm": r[4], "to_alarm": r[5], "value": r[6]} for r in rows
+    ]}
+
+
+@router.get("/api/alarm-actions")
+async def list_alarm_actions(limit: int = 200, rule_id: int | None = None):
+    limit = max(1, min(int(limit), 1000))
+    db = state.STATE["db"]
+    sql = ("SELECT id, ts, rule_id, rule_name, tag_id, tag_name, action_type, target, result, test"
+           " FROM alarm_actions")
+    args: list = []
+    if rule_id is not None:
+        sql += " WHERE rule_id = ?"
+        args.append(rule_id)
+    sql += " ORDER BY id DESC LIMIT ?"
+    args.append(limit)
+    rows = await (await db.execute(sql, args)).fetchall()
+    return {"actions": [
+        {"id": r[0], "ts": r[1], "rule_id": r[2], "rule_name": r[3], "tag_id": r[4],
+         "tag_name": r[5], "action_type": r[6], "target": r[7], "result": r[8], "test": bool(r[9])}
+        for r in rows
+    ]}
 
 # ---------- WebSocket ----------
 

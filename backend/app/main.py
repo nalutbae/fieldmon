@@ -19,6 +19,7 @@ from . import db as dbmod
 from . import datasets as datasets_mod
 from . import engine
 from . import metrics
+from . import alarms as alarms_mod
 from . import tags as tags_mod
 from .serial_reader import SerialReader
 
@@ -63,6 +64,9 @@ STATE: dict = {
     "tags_by_point": {},
     "tag_state": {},
     "tag_inserts": 0,
+    # 알람 액션 전이 감지용 (직전 alarm 상태, 런타임 쿨다운)
+    "alarm_prev": {},
+    "alarm_rule_fired": {},
 }
 
 
@@ -483,6 +487,10 @@ async def broadcast_loop():
                 await tags_mod.evaluate_expression_tags(STATE["db"], STATE)
             except Exception as exc:  # noqa: BLE001 — 평가 실패가 브로드캐스트를 막아선 안 됨
                 print(f"[tags] 파생 태그 평가 실패: {exc}", flush=True)
+        try:
+            await alarms_mod.check_alarm_transitions(STATE["db"], STATE)
+        except Exception as exc:  # noqa: BLE001 — 알람 엔진 실패가 브로드캐스트를 막아선 안 됨
+            print(f"[alarms] 전이 감지 실패: {exc}", flush=True)
         clients = list(STATE["ws_clients"])
         if not clients:
             continue
@@ -507,6 +515,7 @@ async def tag_retention_loop():
     while True:
         try:
             await tags_mod.prune_tag_values(STATE["db"], days)
+            await alarms_mod.prune_alarm_history(STATE["db"], days)
         except Exception as exc:
             print(f"[tags] 이력 정리 실패: {exc}", flush=True)
         await asyncio.sleep(TAG_RETENTION_INTERVAL_S)

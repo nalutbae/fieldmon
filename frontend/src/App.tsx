@@ -4,6 +4,7 @@ import { DevicesTab } from './tabs/DevicesTab'
 import { MonitorTab } from './tabs/MonitorTab'
 import { RelationsTab } from './tabs/RelationsTab'
 import { TagsTab } from './tabs/TagsTab'
+import { AlarmActionsTab } from './tabs/AlarmActionsTab'
 import { SettingsTab } from './tabs/SettingsTab'
 import { ToastHost } from './components/ToastHost'
 import { useFieldMon } from './store'
@@ -35,6 +36,8 @@ export default function App() {
           <RelationsTab />
         ) : activeTab === 'tags' ? (
           <TagsTab />
+        ) : activeTab === 'alarms' ? (
+          <AlarmActionsTab />
         ) : activeTab === 'twin' ? (
           <Suspense fallback={<TwinLoading />}>
             <TwinTab />

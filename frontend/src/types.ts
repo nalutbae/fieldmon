@@ -306,3 +306,64 @@ export const DATA_TYPE_BYTES: Record<string, number> = {
 export const CONDITION_OPS = ['>', '<', '>=', '<=', '==', '!='] as const
 
 export type ConditionOp = (typeof CONDITION_OPS)[number]
+
+// ---------- 알람 액션 (T3) ----------
+
+export type AlarmTrigger = 'alarm' | 'warning' | 'recovered' | 'any'
+export type AlarmActionType = 'webhook' | 'set_tag'
+
+/** GET /api/alarm-rules → alarm_rules 행 (+ tag_name) */
+export interface AlarmRule {
+  id: number
+  name: string
+  description: string
+  enabled: boolean
+  tag_id: number
+  tag_name: string | null
+  trigger: AlarmTrigger
+  action_type: AlarmActionType
+  action_target: string
+  action_payload: string | null
+  cooldown_s: number
+  last_fired_at: string | null
+  last_result: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface AlarmRulePayload {
+  name: string
+  description?: string
+  enabled?: boolean
+  tag_id: number
+  trigger: AlarmTrigger
+  action_type: AlarmActionType
+  action_target: string
+  action_payload?: string | null
+  cooldown_s?: number
+}
+
+/** GET /api/alarm-events */
+export interface AlarmEvent {
+  id: number
+  ts: string
+  tag_id: number | null
+  tag_name: string
+  from_alarm: string
+  to_alarm: string
+  value: number | null
+}
+
+/** GET /api/alarm-actions */
+export interface AlarmAction {
+  id: number
+  ts: string
+  rule_id: number | null
+  rule_name: string
+  tag_id: number | null
+  tag_name: string
+  action_type: string
+  target: string
+  result: string
+  test: boolean
+}

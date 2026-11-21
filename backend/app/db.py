@@ -119,6 +119,50 @@ CREATE TABLE IF NOT EXISTS tag_values (
 CREATE INDEX IF NOT EXISTS idx_tag_values_tag_ts ON tag_values(tag_id, ts DESC);
 
 -- 앱 전역 설정 (현재 활성 데이터셋 등) — key/value 저장소
+CREATE TABLE IF NOT EXISTS alarm_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    trigger TEXT NOT NULL CHECK (trigger IN ('alarm','warning','recovered','any')),
+    action_type TEXT NOT NULL CHECK (action_type IN ('webhook','set_tag')),
+    action_target TEXT NOT NULL,           -- webhook: URL / set_tag: 대상 태그 id(문자열)
+    action_payload TEXT,                   -- set_tag: 쓸 값(숫자 문자열), webhook: (미사용)
+    cooldown_s INTEGER NOT NULL DEFAULT 60,
+    last_fired_at TEXT,
+    last_result TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_alarm_rules_tag ON alarm_rules(tag_id);
+
+CREATE TABLE IF NOT EXISTS alarm_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    tag_id INTEGER,
+    tag_name TEXT NOT NULL DEFAULT '',
+    from_alarm TEXT NOT NULL,
+    to_alarm TEXT NOT NULL,
+    value REAL
+);
+CREATE INDEX IF NOT EXISTS idx_alarm_events_ts ON alarm_events(ts DESC);
+CREATE INDEX IF NOT EXISTS idx_alarm_events_tag ON alarm_events(tag_id);
+
+CREATE TABLE IF NOT EXISTS alarm_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    rule_id INTEGER,
+    rule_name TEXT NOT NULL DEFAULT '',
+    tag_id INTEGER,
+    tag_name TEXT NOT NULL DEFAULT '',
+    action_type TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    result TEXT NOT NULL,
+    test INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_alarm_actions_ts ON alarm_actions(ts DESC);
+
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,

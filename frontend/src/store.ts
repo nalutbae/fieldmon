@@ -173,10 +173,10 @@ export interface SerialPortInfo {
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
 
-export type TabId = 'monitor' | 'devices' | 'relations' | 'tags' | 'twin' | 'settings'
+export type TabId = 'monitor' | 'devices' | 'relations' | 'tags' | 'alarms' | 'twin' | 'settings'
 
 /** 백엔드가 노출하는 활성 탭 목록. App.tsx 사이드바가 이 순서를 따른다. */
-export const TAB_IDS: TabId[] = ['monitor', 'devices', 'relations', 'tags', 'twin', 'settings']
+export const TAB_IDS: TabId[] = ['monitor', 'devices', 'relations', 'tags', 'alarms', 'twin', 'settings']
 
 const RECONNECT_BASE_MS = 1000
 const RECONNECT_MAX_MS = 15000
