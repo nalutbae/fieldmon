@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 
 from . import db as dbmod
 from . import engine
+from . import metrics
 from .serial_reader import SerialReader
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -152,14 +153,35 @@ def evaluate_relations(now: float | None = None) -> set[int]:
     return active
 
 
+def peek_slave(frame: bytes):
+    """프레임에서 slave 주소를 best-effort 로 추정한다 (파싱 실패 로그용)."""
+    if len(frame) >= 2 and frame[0] == engine.FRAME_STX:
+        return frame[1]
+    return None
+
+
 async def process_frame(frame: bytes, trust_raw: bool = True):
     """프레임 1개를 처리한다. (성공 여부, 사유) 를 돌려준다."""
     parsed = engine.parse_frame(frame)
     if not parsed:
+        metrics.record_error("parse_error")
+        metrics.log_frame_error(
+            raw_hex=frame.hex(" ").upper(),
+            reason="형식 오류 또는 CRC 불일치",
+            slave=peek_slave(frame),
+            crc_ok=False,
+        )
         return False, "형식 오류 또는 CRC 불일치"
     addr, payload = parsed
     dev = device_by_slave(addr)
     if not dev:
+        metrics.record_error("unknown_slave")
+        metrics.log_frame_error(
+            raw_hex=frame.hex(" ").upper(),
+            reason=f"등록되지 않은 slave 주소 {addr}",
+            slave=addr,
+            crc_ok=True,
+        )
         return False, f"등록되지 않은 slave 주소 {addr}"
     points = [p for p in STATE["cache"]["points"] if p["device_id"] == dev["id"]]
 
@@ -204,6 +226,20 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
     }
     STATE["total_packets"] += 1
     raw_hex = frame.hex(" ").upper()
+    summary = ", ".join(f"{v['name']}={v['value']}{v['unit']}" for v in values[:3])
+    alarm_count = sum(1 for v in values if v["alarm"])
+
+    # 관측성 — Prometheus 지표 갱신 + 구조화 프레임 로그(JSON 1줄)
+    metrics.record_packet(dev["name"], addr)
+    metrics.set_alarms(dev["name"], alarm_count)
+    metrics.log_frame(
+        slave=addr,
+        device=dev["name"],
+        hex_str=raw_hex,
+        summary=summary,
+        alarm=alarm_count > 0,
+        crc_ok=True,
+    )
 
     # 관계 평가 — 최신값 기준으로 다시 계산 (프레임마다 교체되므로 오래된 상태가 남지 않는다)
     STATE["active_relations"] = evaluate_relations(now)
@@ -213,7 +249,7 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         "device": dev["name"],
         "slave": addr,
         "hex": raw_hex,
-        "summary": ", ".join(f"{v['name']}={v['value']}{v['unit']}" for v in values[:3]),
+        "summary": summary,
     })
 
     # 로깅 (비동기, 200행마다 정리)
@@ -307,10 +343,21 @@ async def simulator_handler(slave: int, values: dict[str, float]):
 
 # ---------- 스냅샷 & 브로드캐스트 ----------
 
+def refresh_metrics():
+    """Prometheus 게이지를 앱 상태로부터 다시 계산한다.
+
+    WS 클라이언트가 없으면 build_snapshot() 이 호출되지 않아 게이지가
+    굳어버릴 수 있다. /metrics 핸들러가 이 함수를 호출해 항상 최신 값을
+    노출하도록 한다.
+    """
+    metrics.refresh_gauges(STATE, ONLINE_TIMEOUT_S)
+
+
 def build_snapshot():
     now = time.time()
     active_ids = evaluate_relations(now)
     STATE["active_relations"] = active_ids
+    refresh_metrics()
     devices_out = []
     for d in STATE["cache"]["devices"]:
         live = STATE["latest"].get(d["id"])

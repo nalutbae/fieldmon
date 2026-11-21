@@ -1,3 +1,20 @@
+# FieldMon — 전체 실행 (백엔드 + 프론트엔드 + 관측성 스택)
+#
+#   docker compose up --build
+#
+# 서비스
+#   backend     FastAPI (시뮬레이터/실 시리얼)  :8710 (내부 전용)
+#   frontend    nginx + 정적 빌드                :8080 → http://localhost:8080
+#   prometheus  지표 수집                       :9090 → http://localhost:9090
+#   loki        로그 저장/검색                  :3100 → http://localhost:3100
+#   promtail    백엔드 로그 → Loki 파이프라인   (내부 전용 :9080)
+#   grafana     대시보드 UI                     :3000 → http://localhost:3000 (admin/admin)
+#
+# 프로젝트 이름을 고정해 컨테이너 이름이 항상 fieldmon-backend-1 로 유지되게 한다
+# (promtail 이 docker 소켓으로 로그를 수집할 때 라벨 필터가 이 이름/라벨에 의존한다).
+
+name: fieldmon
+
 services:
   backend:
     build: ./backend
@@ -6,8 +23,12 @@ services:
     environment:
       FIELDMON_DATA_DIR: /data
       # FIELDMON_SERIAL_PORT: /dev/ttyUSB0   # 하드웨어 override (hardware.yml 사용 권장)
+      # FIELDMON_LOG_FRAMES: "1"             # 구조화 프레임 로그 on/off (기본 1)
     volumes:
       - fieldmon-data:/data
+    labels:
+      # promtail 이 이 라벨로 백엔드 컨테이너를 찾아 로그를 수집한다
+      - "fieldmon.logs=backend"
     restart: unless-stopped
 
   frontend:
@@ -19,5 +40,70 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # ---------- 관측성 스택 ----------
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.6.22
+    command:
+      - "-config.file=/etc/loki/loki.yml"
+    volumes:
+      - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.6.11
+    command:
+      - "-config.file=/etc/promtail/config.yml"
+    volumes:
+      - ./deploy/promtail/config.yml:/etc/promtail/config.yml:ro
+      # 컨테이너 탐색(도커 API) + 로그 파일 읽기(json-file)
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      # 로그 커서(positions) 유지 — 재기동 시 중복 수집 방지
+      - promtail-data:/promtail
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.15
+    environment:
+      # 첫 기동 때 admin 계정이 만들어진다 (이후에는 grafana-data 볼륨의 값이 유지된다)
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
 volumes:
   fieldmon-data:
+  prometheus-data:
+  loki-data:
+  promtail-data:
+  grafana-data:

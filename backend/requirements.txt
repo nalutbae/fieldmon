@@ -6,3 +6,4 @@ fastapi>=0.115          # REST + WebSocket 프레임워크
 uvicorn[standard]>=0.30 # ASGI 서버 (websockets 확장 포함)
 aiosqlite>=0.20         # 비동기 SQLite 드라이버
 pyserial>=3.5           # 실기기 RS-485/RS-232 연결 (시뮬레이터 모드에서는 선택)
+prometheus-client>=0.20 # /metrics Prometheus 지표 (관측성 스택)

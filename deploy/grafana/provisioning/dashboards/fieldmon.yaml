@@ -1,0 +1,19 @@
+# FieldMon — Grafana 대시보드 프로비저닝 제공자
+#
+# fieldmon.json 을 읽어 "FieldMon" 폴더에 대시보드를 등록한다.
+# 파일을 수정하면 30초 안에 자동 반영된다 (allowUiUpdates: true).
+
+apiVersion: 1
+
+providers:
+  - name: FieldMon
+    orgId: 1
+    folder: FieldMon
+    folderUid: fieldmon
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: false

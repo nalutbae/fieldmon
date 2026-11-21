@@ -1,0 +1,31 @@
+# FieldMon — Prometheus 스크레이프 설정
+#
+# 백엔드가 /metrics 를 5초 주기로 노출한다. 컨테이너 네트워크 안에서
+# backend:8710 으로 접근한다 (compose 서비스명 = DNS 이름).
+#
+# 설정 변경 후 반영: curl -X POST http://localhost:9090/-/reload
+
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+  external_labels:
+    monitor: fieldmon
+    env: local
+
+scrape_configs:
+  # FieldMon 백엔드 — 프로메티우스 지표 (패킷/에러/알람/관계/온라인/시리얼)
+  - job_name: fieldmon-backend
+    metrics_path: /metrics
+    scrape_interval: 5s
+    static_configs:
+      - targets:
+          - backend:8710
+        labels:
+          service: fieldmon-backend
+
+  # Prometheus 자기 자신 (내부 상태 확인용)
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090

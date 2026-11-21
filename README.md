@@ -23,10 +23,11 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 3. [아키텍처](#3-아키텍처)
    - [3.1 백엔드](#31-백엔드) · [3.2 프론트엔드](#32-프론트엔드) · [3.3 DB](#33-db-스키마) · [3.4 프레임 포맷](#34-프레임-포맷) · [3.5 시뮬레이터](#35-시뮬레이터)
 4. [실행법](#4-실행법)
-5. [API 요약](#5-api-요약)
-6. [검증 스크립트](#6-검증-스크립트)
-7. [문제해결](#7-문제해결)
-8. [디렉터리 구조](#8-디렉터리-구조)
+5. [관측성 (Prometheus · Loki · Grafana)](#5-관측성-prometheus--loki--grafana)
+6. [API 요약](#6-api-요약)
+7. [검증 스크립트](#7-검증-스크립트)
+8. [문제해결](#8-문제해결)
+9. [디렉터리 구조](#9-디렉터리-구조)
 
 ---
 
@@ -350,7 +351,79 @@ docker compose -f docker-compose.yml -f docker-compose.hardware.yml up --build
 
 ---
 
-## 5. API 요약
+## 5. 관측성 (Prometheus · Loki · Grafana)
+
+docker compose 스택에 관측성 서비스 3종 + 대시보드가 내장되어 있다.
+
+| 서비스 | 주소 | 용도 |
+|---|---|---|
+| Grafana | http://localhost:3000 | 대시보드 시각화 (기본 admin / admin, `GF_SECURITY_ADMIN_PASSWORD`로 변경 가능) |
+| Prometheus | http://localhost:9090 | 백엔드 `/metrics` 5초 스크레이프 |
+| Loki | http://localhost:3100 | 백엔드 프레임 로그 저장·검색 |
+| Promtail | (내부) | 백엔드 컨테이너 stdout → Loki 전송 |
+
+### 대시보드
+
+Grafana 첫 실행 시 **FieldMon / FieldMon Overview** 대시보드가 프로비저닝되어 있다
+(패킷/초, 알람 기기 수, 활성 관계, 시리얼 연결 상태, 프레임 로그 tail).
+
+### 로그 검색 (Loki)
+
+백엔드는 수신 프레임마다 JSON 한 줄을 `fieldmon.frame` 로거로 출력하고,
+Promtail이 `job="fieldmon"` 라벨로 Loki에 적재한다. Grafana → Explore → Loki:
+
+```logql
+{job="fieldmon"} |= "베어링"                    # 특정 포인트/기기 검색
+{job="fieldmon"} | json | device="사출성형 펌프 A"
+{job="fieldmon"} | json | crc_ok="false"        # CRC 실패 프레임만
+```
+
+### 지표 (Prometheus)
+
+- `fieldmon_packets_total{device,slave}` — 누적 수신 프레임
+- `fieldmon_packet_errors_total{reason}` — parse_error / unknown_slave
+- `fieldmon_alarms_active{device}`, `fieldmon_relations_active`
+- `fieldmon_device_online{device}`, `fieldmon_simulator_enabled`, `fieldmon_serial_connected`
+
+```promql
+sum(rate(fieldmon_packets_total[1m])) by (device)
+max(fieldmon_alarms_active)
+```
+
+### 프레임 로그 on/off / 샘플링
+
+```bash
+FIELDMON_LOG_FRAMES=0     # 프레임 로그 끄기 (기본 1)
+FIELDMON_LOG_FRAME_SAMPLE=N  # N프레임당 1건만 로깅 (기본 1)
+```
+
+기본값은 `FIELDMON_LOG_FRAMES=1`, `FIELDMON_LOG_FRAME_SAMPLE=1` 이므로 **모든 프레임이 로깅**된다.
+고속 버스에서 로그량이 부담되면 `FIELDMON_LOG_FRAME_SAMPLE=10` 처럼 N프레임당 1건만 남길 수 있다.
+
+로그에는 기기 이름·슬레이브 주소·원시 바이트·해석값만 담긴다.
+**계정·비밀키·토큰 같은 인증 정보는 절대 포함하지 않는다.** (모두 로컬 전용)
+
+### macOS(Docker Desktop) 에서도 동작한다
+
+관측성 스택은 Linux 전용 이미지가 아닌 **공용 이미지**(Prometheus / Loki / Promtail / Grafana)로
+구성되어 있어 macOS Docker Desktop 에서 그대로 실행된다.
+
+```bash
+docker compose up --build
+# → Grafana  http://localhost:3000  (admin / admin)
+# → Prometheus http://localhost:9090
+# → Loki      http://localhost:3100
+```
+
+- Promtail은 Docker 소켓(`/var/run/docker.sock`)으로 백엔드 컨테이너 로그를 직접 읽는다.
+  Docker Desktop 은 도커 데몬을 Linux VM 안에서 돌리므로 **소켓 경로는 호스트와 컨테이너에서 동일**하다.
+  (`/var/lib/docker` 마운트는 json-file 로그를 직접 읽기 위한 보조 경로다.)
+- macOS 에서 **USB/RS-485 실기기**만 패스스루가 불가능하다(§4.5 참고).
+  관측성 스택 자체는 시뮬레이터 모드로 정상 동작한다.
+
+---
+
+## 6. API 요약
 
 모든 경로는 `/api` 접두사가 붙습니다. 요청·응답 필드는 **snake_case** 입니다.
 
@@ -361,6 +434,7 @@ docker compose -f docker-compose.yml -f docker-compose.hardware.yml up --build
 | `GET` | `/api/health` | 헬스체크 · 업타임 |
 | `GET` | `/api/stats` | 총 패킷 · 온라인 기기 · 활성 관계 · 경보 · 로그 건수 · 마지막 패킷 시각 |
 | `GET` | `/api/logs?limit=&device_id=` | 수신 로그 (최신순) |
+| `GET` | `/metrics` | **Prometheus 지표** (`text/plain; version=0.0.4`) — §5 참고 |
 | `WS` | `/ws/telemetry` | 실시간 스냅샷 (0.3초 주기) |
 
 ### 시리얼 설정
@@ -429,7 +503,7 @@ docker compose -f docker-compose.yml -f docker-compose.hardware.yml up --build
 
 ---
 
-## 6. 검증 스크립트
+## 7. 검증 스크립트
 
 ```bash
 cd backend
@@ -443,6 +517,12 @@ python scripts/relation_check.py        # 관계 활성 + 대상 기기 반응
 python scripts/relation_verify.py       # 관계 전환 간격(히스테리시스) 계측
 ```
 
+관측성 스택 (docker compose up 후):
+
+```bash
+bash scripts/verify_observability.sh    # Prometheus 지표 · Grafana 대시보드 · Loki 프레임 로그 · 헬스체크
+```
+
 프론트엔드:
 
 ```bash
@@ -454,7 +534,7 @@ npm run smoke:ws  # WS 스냅샷 수신 스모크 (백엔드 venv 필요)
 
 ---
 
-## 7. 문제해결
+## 8. 문제해결
 
 ### 백엔드가 기동되지 않는다 / 모듈을 못 찾는다
 
@@ -522,23 +602,34 @@ env -u PYTHONPATH .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --po
 
 ---
 
-## 8. 디렉터리 구조
+## 9. 디렉터리 구조
 
 ```
 fieldmon/
 ├── README.md                     ← 이 문서 (프로젝트 전체 안내)
+├── docker-compose.yml            # backend + frontend + prometheus + loki + promtail + grafana
+├── docker-compose.hardware.yml    # RS-485 실기기 연결 오버레이 (Linux 전용)
 ├── backend/
 │   ├── app/
 │   │   ├── main.py               # 앱 수명주기 · 수신 파이프라인 · WS 브로드캐스트
-│   │   ├── routes.py             # REST + WebSocket 라우트
+│   │   ├── routes.py             # REST + WebSocket 라우트 (+ /metrics)
 │   │   ├── engine.py             # 프레임 · CRC16 · 디코딩 · 관계 평가
+│   │   ├── metrics.py            # Prometheus 지표 + 구조화 프레임 로그 (관측성)
+│   │   ├── serial_reader.py      # 실 RS-485/RS-232 읽기 (자동 재연결)
 │   │   └── db.py                 # SQLite 스키마 + 시드 데이터
 │   ├── scripts/                  # smoke_test · verify_runtime · ws_check · relation_check
-│   ├── tests/                    # test_engine.py · test_api.py
+│   ├── tests/                    # test_engine.py · test_api.py · test_metrics.py
 │   ├── requirements.txt          # 런타임 의존성
 │   ├── requirements-dev.txt      # 개발/테스트 의존성
 │   ├── README.md                 # 백엔드 전용 상세 문서
 │   └── data/                     # fieldmon.db (git 제외)
+├── deploy/                       # 관측성 스택 설정 (compose 가 마운트)
+│   ├── prometheus/prometheus.yml       # 5초 스크레이프 설정
+│   ├── loki/loki.yml                   # 단일 바이너리 설정
+│   ├── promtail/config.yml             # docker_sd → job="fieldmon"
+│   └── grafana/provisioning/
+│       ├── datasources/datasources.yml # Prometheus + Loki 데이터소스
+│       └── dashboards/fieldmon.json    # FieldMon Overview 대시보드
 └── frontend/
     ├── src/
     │   ├── App.tsx               # 5탭 라우팅 (Zustand 상태 기반)

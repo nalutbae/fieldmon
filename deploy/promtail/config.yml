@@ -1,0 +1,72 @@
+# FieldMon — Promtail 설정 (도커 소켓으로 백엔드 로그 수집)
+#
+# 동작 흐름
+#   1) 도커 소켓(/var/run/docker.sock)으로 컨테이너 목록을 주기적으로 탐색
+#   2) "fieldmon.logs=backend" 라벨이 붙은 컨테이너(=fieldmon-backend-1)만 선택
+#   3) 컨테이너의 json-file 로그를 읽어 Loki(http://loki:3100)로 전송
+#
+# 라벨
+#   job=fieldmon  ← FieldMon 백엔드 로그 (프레임 JSON 로그가 여기 색인된다)
+#
+# macOS(Docker Desktop) 참고
+#   도커 데몬이 Linux VM 안에서 돌기 때문에, 호스트 경로 /var/lib/docker 는
+#   컨테이너 내부에서 같은 경로로 마운트된다. 이 마운트가 있어야 promtail이
+#   컨테이너 로그 파일(json-file)을 직접 읽을 수 있다.
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  # named volume 에 저장한다 — 컨테이너가 재생성돼도 커서(positions)가 유지되어
+  # 같은 로그를 중복 수집하지 않는다.
+  filename: /promtail/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    batchwait: 1s
+    batchsize: 1048576
+    backoff_config:
+      min_period: 500ms
+      max_period: 5m
+      max_retries: 10
+
+scrape_configs:
+  - job_name: fieldmon
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          # FieldMon 백엔드 컨테이너만 (compose 의 labels: fieldmon.logs=backend)
+          - name: label
+            values:
+              - fieldmon.logs=backend
+    relabel_configs:
+      - source_labels: ['__meta_docker_container_name']
+        regex: '/(.*)'
+        target_label: 'container'
+      - source_labels: ['__meta_docker_container_log_stream']
+        target_label: '__path__'
+      # job 라벨을 명시적으로 고정 (Grafana Loki 쿼리 {job="fieldmon"} 의 기준)
+      - target_label: 'job'
+        replacement: 'fieldmon'
+    pipeline_stages:
+      # job 라벨 확정 — relabel 과 이중으로 지정해 탐색 누락을 막는다
+      - labels:
+          job: fieldmon
+      # 프레임 로그(JSON 1줄)에서 device/slave 를 라벨로 승격한다.
+      # JSON 이 아닌 줄(uvicorn 액세스 로그 등)은 파싱 단계에서 제외되어
+      # 원본 텍스트 그대로 Loki 로 전달된다.
+      - match:
+          selector: '{job="fieldmon"}'
+          stages:
+            - drop:
+                expression: '^[^{].*$'
+            - json:
+                expressions:
+                  device: device
+                  slave: slave
+            - labels:
+                device:
+                slave:

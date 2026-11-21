@@ -5,11 +5,13 @@ import sqlite3
 import time
 
 import aiosqlite
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import engine
 from . import main as state
+from . import metrics as metrics_mod
 
 router = APIRouter()
 
@@ -79,6 +81,25 @@ def now_iso():
 @router.get("/api/health")
 async def health():
     return {"ok": True, "service": "fieldmon", "uptime_s": round(time.time() - state.STATE["started_at"], 1)}
+
+
+# ---------- 관측성 (Prometheus) ----------
+
+@router.get("/metrics")
+async def prometheus_metrics():
+    """Prometheus 스크레이프 엔드포인트 (text/plain).
+
+    Prometheus 기본 경로 규약에 맞춰 `/metrics` 로 노출한다 (docker-compose 의
+    prometheus 서비스가 backend:8710/metrics 를 5초마다 긁는다).
+
+    게이지(활성 관계·온라인·알람·시뮬레이터·시리얼)는 요청 시점에 앱 상태로
+    다시 계산하므로 WS 클라이언트가 없어도 최신 값이 노출된다.
+    """
+    state.refresh_metrics()
+    return Response(
+        content=generate_latest(metrics_mod.REGISTRY),
+        media_type=CONTENT_TYPE_LATEST,
+    )
 
 
 @router.get("/api/stats")

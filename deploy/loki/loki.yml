@@ -1,0 +1,67 @@
+# FieldMon — Loki 단일 바이너리 설정 (로컬/단일 호스트용)
+#
+# - auth_enabled: false → 인증 없이 질의 (로컬 관측성 용도)
+# - fs 저장소: named volume(loki-data)에 누적
+# - 보존 기간: 168h (7일)
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+
+common:
+  # instance_addr 를 127.0.0.1 로 고정하면 ring 이 자기 자신을 "127.0.0.1:9096" 로
+  # 등록하고, gRPC 헬스체크(ring health check)가 실패해
+  # "at least 1 live replicas required, could only find 0 - unhealthy instances" 오류가
+  # 반복되는 경우가 있다(컨테이너 재기동 후 오래 붙어 있음).
+  # instance_addr 를 비워두면 eth0 의 컨테이너 IP 를 자동 감지해
+  # 자기 자신을 정상적으로 헬스체크 할 수 있다. (도커 네트워크 안에서 라우팅 가능)
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+    instance_interface_names:
+      - eth0
+    # 호스트 I/O 부하(예: docker build)로 리듬이 흔들려도 링 멤버가 과다하게
+    # 드롭되지 않도록 하트비트 타임아웃을 여유 있게 잡는다.
+    # (멤버가 드롭되면 ingester 가 재등록하며 그 15초 동안 /ready 가 503 이 된다)
+    heartbeat_period: 5s
+    heartbeat_timeout: 2m
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  tsdb_shipper:
+    active_index_directory: /loki/tsdb-index
+    cache_location: /loki/tsdb-cache
+
+limits_config:
+  retention_period: 168h
+  max_query_series: 5000
+  reject_old_samples: false
+  # 프로메테우스/프런트엔드 구조화 메타데이터는 쓰지 않는다 (필터만 사용)
+  allow_structured_metadata: false
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  delete_request_store: filesystem
+
+analytics:
+  reporting_enabled: false
