@@ -3,7 +3,9 @@ import { Sidebar } from './components/Sidebar'
 import { DevicesTab } from './tabs/DevicesTab'
 import { MonitorTab } from './tabs/MonitorTab'
 import { RelationsTab } from './tabs/RelationsTab'
+import { TagsTab } from './tabs/TagsTab'
 import { SettingsTab } from './tabs/SettingsTab'
+import { ToastHost } from './components/ToastHost'
 import { useFieldMon } from './store'
 
 // three.js(≈600KB) 를 초기 번들에서 분리 — Tab 4 를 처음 열 때만 로드한다.
@@ -31,6 +33,8 @@ export default function App() {
           <DevicesTab />
         ) : activeTab === 'relations' ? (
           <RelationsTab />
+        ) : activeTab === 'tags' ? (
+          <TagsTab />
         ) : activeTab === 'twin' ? (
           <Suspense fallback={<TwinLoading />}>
             <TwinTab />
@@ -39,6 +43,9 @@ export default function App() {
           <SettingsTab />
         )}
       </main>
+
+      {/* 전역 토스트 — 데이터셋 전환 결과를 모든 탭에서 볼 수 있게 한다 */}
+      <ToastHost />
     </div>
   )
 }

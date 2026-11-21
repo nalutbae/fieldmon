@@ -1,4 +1,19 @@
-"""SQLite 스키마 정의 및 초기 시드 데이터 (공장 설비 테마)."""
+"""SQLite 스키마 정의 및 데이터셋 기반 시드.
+
+기기·포인트·관계 시드는 더 이상 이 모듈에 하드코딩하지 않는다.
+``app/datasets/`` 패키지의 프로파일(factory/water/building/blank) 정의가
+유일한 소스이며, 이 모듈은 그 정의를 DB 행으로 옮기는 역할만 한다.
+
+``FIELDMON_SEED_DATASET`` 환경변수로 **최초 부팅** 시 심을 데이터셋을 고를 수 있다
+(기본값 ``factory``).
+"""
+
+from __future__ import annotations
+
+import aiosqlite
+
+from .datasets import DEFAULT_DATASET_ID, get_dataset, list_datasets
+from .datasets.base import Dataset
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS serial_configs (
@@ -57,76 +72,62 @@ CREATE TABLE IF NOT EXISTS telemetry_logs (
     parsed TEXT NOT NULL DEFAULT '{}'      -- JSON: [{point_id, name, value, unit, alarm}]
 );
 CREATE INDEX IF NOT EXISTS idx_logs_ts ON telemetry_logs(id DESC);
+
+-- SCADA 스타일 태그 — 태그 그룹/정의/이력
+CREATE TABLE IF NOT EXISTS tag_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '#22d3ee',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    group_id INTEGER REFERENCES tag_groups(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL DEFAULT 'analog' CHECK (kind IN ('analog','digital','string')),
+    source TEXT NOT NULL DEFAULT 'point',          -- 'point' | 'manual' | 'expression'
+    expression TEXT,                               -- source='expression' 일 때 수식
+    device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+    point_id INTEGER REFERENCES data_points(id) ON DELETE SET NULL,
+    device_slave INTEGER,                          -- 재바인딩용 비정규화 (데이터셋 전환 시 ID가 바뀌므로)
+    point_name TEXT,
+    unit TEXT NOT NULL DEFAULT '',
+    precision INTEGER,
+    warn_low REAL, warn_high REAL,
+    alarm_low REAL, alarm_high REAL,
+    deadband REAL NOT NULL DEFAULT 0,
+    color TEXT NOT NULL DEFAULT '#22d3ee',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_tags_point ON tags(device_slave, point_name);
+CREATE INDEX IF NOT EXISTS idx_tags_group ON tags(group_id);
+
+CREATE TABLE IF NOT EXISTS tag_values (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    ts TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    value REAL,
+    value_text TEXT,
+    quality TEXT NOT NULL DEFAULT 'good'           -- good | unbound | bad
+);
+CREATE INDEX IF NOT EXISTS idx_tag_values_tag_ts ON tag_values(tag_id, ts DESC);
+
+-- 앱 전역 설정 (현재 활성 데이터셋 등) — key/value 저장소
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
-# (name, description, slave, pos) — 공장 설비 테마
-SEED_DEVICES = [
-    (1, "사출성형 펌프 A", "유압 펌프 본체, 1구역", 0.0, 0.0, 0.0),
-    (2, "냉각팬 1호기", "콘덴서 측 축류 팬", 4.0, 0.0, 0.0),
-    (3, "공기 컴프레서 A", "에어 콤프레서, 건조기 전단", 8.0, 0.0, 0.0),
-    (4, "컨베이어 드라이브", "포장 라인 메인 구동모터", 0.0, 4.0, 0.0),
-    (5, "보일러 본체", "증기 발생기, 3톤급", 4.0, 4.0, 0.0),
-    (6, "공조기 HVAC-1", "작업장 급배기 유닛", 8.0, 4.0, 0.0),
-    (7, "자가용 발전기", "비상 발전 2호기", 0.0, 8.0, 0.0),
-    (8, "진공 포장기", "진공 실링 머신", 4.0, 8.0, 0.0),
-    (9, "칠러 CH-1", "PROCESS 냉각수 냉동기", 8.0, 8.0, 0.0),
-    (10, "메인 배전반", "저압 메인 분전반", 12.0, 4.0, 0.0),
-]
-
-# (device_slave, [(name, byte_index, byte_len, data_type, scale, unit, alarm_min, alarm_max), ...])
-SEED_POINTS = [
-    (1, [
-        ("토출 압력", 0, 2, "UINT16", 0.1, "bar", 1.0, 25.0),
-        ("베어링 온도", 2, 2, "INT16", 0.1, "°C", None, 85.0),
-        ("모터 전류", 4, 2, "UINT16", 0.1, "A", None, 60.0),
-    ]),
-    (2, [
-        ("팬 RPM", 0, 2, "UINT16", 1.0, "rpm", 200.0, 1500.0),
-        ("진동", 2, 1, "UINT8", 0.1, "mm/s", None, 6.0),
-    ]),
-    (3, [
-        ("토출 압력", 0, 2, "UINT16", 0.1, "bar", 4.0, 10.5),
-        ("토출 온도", 2, 2, "INT16", 0.1, "°C", None, 110.0),
-    ]),
-    (4, [
-        ("컨베이어 속도", 0, 2, "UINT16", 0.01, "m/s", 0.5, 2.5),
-        ("적재 하중", 2, 2, "UINT16", 1.0, "%", None, 85.0),
-    ]),
-    (5, [
-        ("증기 압력", 0, 2, "UINT16", 0.01, "MPa", 0.6, 1.0),
-        ("수위", 2, 2, "UINT16", 0.1, "%", 30.0, 90.0),
-        ("드럼 온도", 4, 2, "INT16", 0.1, "°C", None, 190.0),
-    ]),
-    (6, [
-        ("배기 온도", 0, 2, "INT16", 0.1, "°C", 10.0, 45.0),
-        ("풍량", 2, 2, "UINT16", 10.0, "m³/h", 800.0, None),
-    ]),
-    (7, [
-        ("수전력", 0, 4, "FLOAT32", 0.001, "kW", None, 900.0),
-        ("주파수", 4, 2, "UINT16", 0.01, "Hz", 59.5, 60.5),
-    ]),
-    (8, [
-        ("진공도", 0, 2, "INT16", -0.1, "kPa", None, -80.0),
-        ("사이클 카운트", 2, 2, "UINT16", 1.0, "회", None, None),
-    ]),
-    (9, [
-        ("냉수 입구", 0, 2, "INT16", 0.1, "°C", None, 24.0),
-        ("냉수 출구", 2, 2, "INT16", 0.1, "°C", None, 10.0),
-    ]),
-    (10, [
-        ("메인 전류", 0, 2, "UINT16", 0.1, "A", None, 500.0),
-        ("유효 전력", 2, 4, "FLOAT32", 0.001, "kW", None, 350.0),
-    ]),
-]
-
-# 관계(Relations) — (source_device_slave, source_point_name, target_device_slave, target_point_name, op, threshold, description, color)
-SEED_RELATIONS = [
-    (1, "베어링 온도", 2, "팬 RPM", ">", 75.0, "펌프 과열 시 냉각팬 가동", "#22d3ee"),
-    (3, "토출 압력", 2, "팬 RPM", ">", 9.0, "컴프레서 고압 → 냉각팬 가동", "#f59e0b"),
-    (5, "드럼 온도", 1, "토출 압력", ">", 175.0, "보일러 과열 → 펌프 가압 경고", "#ef4444"),
-    (10, "메인 전류", 7, "수전력", ">", 420.0, "배전반 과부하 → 발전기 부하 감시", "#a78bfa"),
-]
-
+# 설정 저장소 키 — 현재 활성 데이터셋 id
+SETTING_DATASET = "dataset"
 
 SEED_SQL = [
     ("INSERT INTO serial_configs (id, port, baudrate, data_bits, parity, stop_bits, frame_timeout_ms, simulator)"
@@ -138,39 +139,273 @@ SEED_SQL = [
 async def create_schema(db):
     await db.executescript(SCHEMA)
     await db.commit()
+    await migrate_tags_expression(db)
+    await migrate_tag_value_timestamps(db)
 
 
-async def seed_if_empty(db):
-    row = await (await db.execute("SELECT COUNT(*) FROM devices")).fetchone()
-    if row and row[0] == 0:
-        for slave, name, desc, x, y, z in SEED_DEVICES:
+# ------------------------------------------------------------------
+# 마이그레이션
+# ------------------------------------------------------------------
+
+async def migrate_tags_expression(db) -> bool:
+    """``tags.expression`` 컬럼이 없으면 추가한다 (source='expression' 태그용)."""
+    row = await (await db.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='tags'"
+    )).fetchone()
+    if not row or row[0] == 0:
+        return False
+    cols = await (await db.execute("PRAGMA table_info(tags)")).fetchall()
+    if any(c[1] == "expression" for c in cols):
+        return False
+    await db.execute("ALTER TABLE tags ADD COLUMN expression TEXT")
+    await db.commit()
+    print("[migrate] tags.expression 컬럼 추가", flush=True)
+    return True
+
+
+#: tag_values.ts 옛 포맷 — ISO 'T' 구분자.
+#: SQLite ``datetime()`` 출력(공백 구분)과 사전순 비교가 어긋나 시간 창
+#: 필터(history/stats)가 같은 날짜의 모든 행을 통과시켜 버린다.
+OLD_TAG_TS_MARKER = "%T%"
+
+
+async def migrate_tag_value_timestamps(db) -> int:
+    """``tag_values.ts`` 의 옛 'T' 구분자 포맷을 공백 구분으로 정규화한다.
+
+    ``YYYY-MM-DDTHH:MM:SS.mmm`` → ``YYYY-MM-DD HH:MM:SS.mmm``
+
+    변환된 행 수를 반환한다. 이미 정규화된 DB 에서는 0을 반환하며,
+    테이블이 아직 없으면 아무 것도 하지 않는다 (최초 부팅은 시드가 만든다).
+    """
+    row = await (await db.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='tag_values'"
+    )).fetchone()
+    if not row or row[0] == 0:
+        return 0
+    cur = await db.execute(
+        "UPDATE tag_values SET ts = REPLACE(ts, 'T', ' ') WHERE ts LIKE ?",
+        (OLD_TAG_TS_MARKER,),
+    )
+    if cur.rowcount:
+        await db.commit()
+        print(f"[migrate] tag_values.ts 정규화: {cur.rowcount}건 (T 구분자 → 공백)", flush=True)
+    return cur.rowcount or 0
+
+
+# ------------------------------------------------------------------
+# 설정 저장소
+# ------------------------------------------------------------------
+
+async def get_setting(db, key: str, default: str | None = None) -> str | None:
+    """설정 값 조회. 없으면 default."""
+    row = await (await db.execute("SELECT value FROM app_settings WHERE key=?", (key,))).fetchone()
+    return row[0] if row else default
+
+
+async def set_setting(db, key: str, value: str) -> None:
+    """설정 값 저장 (UPSERT)."""
+    await db.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?,?)"
+        " ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')",
+        (key, str(value)),
+    )
+    await db.commit()
+
+
+# ------------------------------------------------------------------
+# 시드
+# ------------------------------------------------------------------
+
+async def seed_sample_tags(db, dataset) -> int:
+    """데이터셋에 정의된 샘플 태그를 '데모 태그' 그룹으로 심는다. 심은 수 반환."""
+    ds_tags = getattr(dataset, "tags", ())
+    if not ds_tags:
+        return 0
+    row = await (await db.execute(
+        "SELECT id FROM tag_groups WHERE name='데모 태그'")).fetchone()
+    if row:
+        group_id = row[0]
+    else:
+        cur = await db.execute(
+            "INSERT INTO tag_groups (name, description, color) VALUES (?,?,?)",
+            ("데모 태그", "데이터셋에 포함된 샘플 태그 — 자유롭게 수정/삭제 가능", "#22d3ee"),
+        )
+        group_id = cur.lastrowid
+    dev_ids = {r[1]: r[0] for r in await (await db.execute(
+        "SELECT id, slave_address FROM devices")).fetchall()}
+    point_rows = await (await db.execute(
+        "SELECT dp.id, d.slave_address, dp.name FROM data_points dp JOIN devices d ON d.id = dp.device_id")).fetchall()
+    point_ids = {(r[1], r[2]): r[0] for r in point_rows}
+    inserted = 0
+    for t in ds_tags:
+        if t.get("source") == "expression":
             await db.execute(
-                "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id)"
-                " VALUES (?,?,?,?,?,?, 'box')",
-                (slave, name, desc, x, y, z),
+                "INSERT INTO tags (name, description, group_id, kind, source, expression,"
+                " unit, warn_low, warn_high, alarm_low, alarm_high, deadband, color)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (t["name"], t.get("description", ""), group_id, t.get("kind", "analog"),
+                 "expression", t.get("expression"), t.get("unit", ""),
+                 t.get("warn_low"), t.get("warn_high"), t.get("alarm_low"), t.get("alarm_high"),
+                 t.get("deadband", 0.0), t.get("color", "#22d3ee")),
             )
-        for slave, _, _, _, _, _ in SEED_DEVICES:
-            cur = await db.execute("SELECT id FROM devices WHERE slave_address=?", (slave,))
-            dev = (await cur.fetchone())[0]
-            for name, bi, blen, dtype, scale, unit, amin, amax in dict(SEED_POINTS).get(slave, []):
-                await db.execute(
-                    "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
-                    " VALUES (?,?,?,?,?,?,?,?,?)",
-                    (dev, name, bi, blen, dtype, scale, unit, amin, amax),
-                )
-        # relations
-        for s_slave, s_name, t_slave, t_name, op, th, desc, color in SEED_RELATIONS:
-            srow = await (await db.execute(
-                "SELECT dp.id FROM data_points dp JOIN devices d ON d.id=dp.device_id "
-                "WHERE d.slave_address=? AND dp.name=?", (s_slave, s_name))).fetchone()
-            trow = await (await db.execute(
-                "SELECT dp.id FROM data_points dp JOIN devices d ON d.id=dp.device_id "
-                "WHERE d.slave_address=? AND dp.name=?", (t_slave, t_name))).fetchone()
-            if srow and trow:
-                await db.execute(
-                    "INSERT INTO data_relations (source_point_id, target_point_id, condition_op, threshold, description, color)"
-                    " VALUES (?,?,?,?,?,?)",
-                    (srow[0], trow[0], op, th, desc, color),
-                )
+            inserted += 1
+            continue
+        pid = point_ids.get((t["slave_address"], t["point_name"]))
+        if pid is None:
+            continue
+        await db.execute(
+            "INSERT INTO tags (name, description, group_id, kind, source, device_id, point_id,"
+            " device_slave, point_name, unit, warn_low, warn_high, alarm_low, alarm_high,"
+            " deadband, color)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (t["name"], t.get("description", ""), group_id, t.get("kind", "analog"), "point",
+             dev_ids.get(t["slave_address"]), pid,
+             t["slave_address"], t["point_name"], t.get("unit", ""),
+             t.get("warn_low"), t.get("warn_high"), t.get("alarm_low"), t.get("alarm_high"),
+             t.get("deadband", 0.0), t.get("color", "#22d3ee")),
+        )
+        inserted += 1
+    return inserted
+
+
+async def ensure_sample_tags(db) -> int:
+    """기존 DB 중 tags 가 비어 있으면 현재 활성 프로파일의 샘플 태그를 심는다."""
+    row = await (await db.execute("SELECT COUNT(*) FROM tags")).fetchone()
+    if row and row[0] > 0:
+        return 0
+    current = await get_setting(db, SETTING_DATASET) or DEFAULT_DATASET_ID
+    ds = get_dataset(current)
+    if ds is None or not getattr(ds, "tags", ()):
+        return 0
+    return await seed_sample_tags(db, ds)
+
+
+async def seed_dataset(db, dataset: Dataset) -> None:
+    """데이터셋 정의대로 기기·포인트·관계를 DB에 넣는다.
+
+    기존 행을 지우지 않는다 — 초기화는 :func:`reset_and_seed` 가 담당한다.
+    """
+    for dev in dataset.devices:
+        await db.execute(
+            "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (dev.slave_address, dev.name, dev.description,
+             dev.pos_x, dev.pos_y, dev.pos_z, dev.mesh_id),
+        )
+
+    # (slave, 포인트명) → data_points.id — 관계 연결에 쓴다
+    point_ids: dict[tuple[int, str], int] = {}
+    for slave, points in dataset.points.items():
+        row = await (await db.execute(
+            "SELECT id FROM devices WHERE slave_address=?", (slave,))).fetchone()
+        if not row:
+            continue
+        device_id = row[0]
+        for p in points:
+            cur = await db.execute(
+                "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (device_id, p.name, p.byte_index, p.byte_length, p.data_type,
+                 p.scale, p.unit, p.alarm_min, p.alarm_max),
+            )
+            point_ids[(slave, p.name)] = cur.lastrowid
+
+    for rel in dataset.relations:
+        src = point_ids.get((rel.source_slave, rel.source_point))
+        tgt = point_ids.get((rel.target_slave, rel.target_point))
+        if src is None or tgt is None:
+            continue
+        await db.execute(
+            "INSERT INTO data_relations (source_point_id, target_point_id, condition_op, threshold, description, color)"
+            " VALUES (?,?,?,?,?,?)",
+            (src, tgt, rel.condition_op, rel.threshold, rel.description, rel.color),
+        )
+
+    await seed_sample_tags(db, dataset)
+
+
+async def seed_if_empty(db, dataset: str = DEFAULT_DATASET_ID) -> bool:
+    """최초 부팅에만 지정 데이터셋을 심는다.
+
+    - 활성 데이터셋 설정이 이미 있으면 건드리지 않는다.
+      (``blank`` 프로파일은 기기가 0건이라 매번 다시 심으면 안 된다)
+    - 설정이 없고 기기도 없으면 최초 부팅 → ``dataset`` 프로파일을 심는다.
+    - 설정이 없는데 기기가 있으면 구버전 DB → 기기 시그니처로 프로파일을 추정한다.
+
+    심었으면 활성 데이터셋 설정을 함께 기록한다.
+    """
+    stored = await get_setting(db, SETTING_DATASET)
+    row = await (await db.execute("SELECT COUNT(*) FROM devices")).fetchone()
+    seeded = False
+
+    if stored and get_dataset(stored):
+        # 이미 명시적으로 선택된 프로파일이 있다 — 사용자의 선택을 존중한다.
+        pass
+    elif row and row[0] == 0:
+        ds = get_dataset(dataset) or get_dataset(DEFAULT_DATASET_ID)
+        if ds is None:
+            raise ValueError(f"알 수 없는 데이터셋: {dataset}")
+        await seed_dataset(db, ds)
+        await set_setting(db, SETTING_DATASET, ds.id)
+        seeded = True
+    else:
+        # 구버전 DB (설정 없음 + 기기 있음) → 프로파일 추정해 기록만 한다
+        inferred = await infer_dataset(db)
+        if get_dataset(inferred):
+            await set_setting(db, SETTING_DATASET, inferred)
+
     await db.executescript(";\n".join(SEED_SQL))
     await db.commit()
+    return seeded
+
+
+async def reset_and_seed(db, dataset: Dataset) -> None:
+    """전체 초기화(텔레메트리 포함) 후 지정 데이터셋을 심는다.
+
+    ``blank`` 프로파일은 기기·포인트·관계가 0건이라 아무것도 심지 않는다.
+    AUTOINCREMENT 카운터까지 되돌려 id 재현성을 보장한다.
+    """
+    for table in ("tag_values", "tags", "tag_groups",
+                  "telemetry_logs", "data_relations", "data_points", "devices"):
+        await db.execute(f"DELETE FROM {table}")
+    try:
+        await db.execute(
+            "DELETE FROM sqlite_sequence WHERE name IN"
+            " ('devices','data_points','data_relations','telemetry_logs',"
+            "  'tags','tag_groups','tag_values')"
+        )
+    except aiosqlite.OperationalError:
+        pass  # 아직 AUTOINCREMENT 카운터가 없는 빈 DB
+    await seed_dataset(db, dataset)
+    await set_setting(db, SETTING_DATASET, dataset.id)
+    await db.executescript(";\n".join(SEED_SQL))
+    await db.commit()
+
+
+async def infer_dataset(db) -> str:
+    """현재 DB 내용에서 활성 데이터셋을 추정한다.
+
+    설정 저장소에 기록이 없는 구버전 DB용 폴백 — 기기 (슬레이브, 이름) 조합이
+    어떤 프로파일과 일치하는지 확인한다. 아무것도 맞지 않으면 기본값.
+    """
+    rows = await (await db.execute("SELECT slave_address, name FROM devices")).fetchall()
+    if not rows:
+        return DEFAULT_DATASET_ID
+    signature = {(int(r[0]), r[1]) for r in rows}
+    for ds in list_datasets():
+        expected = {(d.slave_address, d.name) for d in ds.devices}
+        if expected == signature:
+            return ds.id
+    return DEFAULT_DATASET_ID
+
+
+async def resolve_current_dataset(db, fallback: str = DEFAULT_DATASET_ID) -> str:
+    """활성 데이터셋 id 를 확정한다 (설정 → 추정 → 폴백 순)."""
+    stored = await get_setting(db, SETTING_DATASET)
+    if stored and get_dataset(stored):
+        return stored
+    inferred = await infer_dataset(db)
+    resolved = inferred if get_dataset(inferred) else fallback
+    if get_dataset(resolved):
+        await set_setting(db, SETTING_DATASET, resolved)
+    return resolved

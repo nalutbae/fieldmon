@@ -53,18 +53,35 @@ export interface Relation {
   target_device_id: number | null
 }
 
+/**
+ * 패킷 1건에 포함된 해석값.
+ * backend: packets[].values[] — 이름·값·단위·알람 상태만 담는다.
+ */
+export interface PacketValue {
+  /** 데이터 포인트 이름 (예: "토출 압력") */
+  name: string
+  /** 실측값 (표시 단위) */
+  value: number
+  /** 단위 (예: "bar"). 미지정 시 빈 문자열 */
+  unit: string
+  /** 알람 상태. "high" | "low" | null */
+  alarm: AlarmState
+}
+
 /** 원시 패킷 1건. backend: packets[] */
 export interface Packet {
   /** epoch(초) */
   ts: number
   /** 기기 이름 */
   device: string
-  /** RS-485 슬레이브 주소 */
+  /** RS-485 슬레이브 주소 (= 국번) */
   slave: number
   /** 스페이스 구분 대문자 HEX */
   hex: string
   /** 파싱 요약 (예: "토출 압력=12.3bar, 베어링 온도=68.1°C") */
   summary: string
+  /** 전체 해석값 목록 — 콘솔 '해석' 열이 이 값을 렌더링한다 */
+  values?: PacketValue[]
 }
 
 /** WebSocket 스냅샷 메시지. backend: build_snapshot() */
@@ -79,6 +96,80 @@ export interface WsSnapshot {
   total_packets: number
   simulator: boolean
   uptime_s: number
+  /** 태그 현재값 (SCADA 태그) */
+  tags?: TagLive[]
+}
+
+// ---------- 태그 (SCADA) ----------
+
+export type TagAlarm = 'normal' | 'warning' | 'alarm'
+export type TagQuality = 'good' | 'unbound' | 'bad'
+export type TagKind = 'analog' | 'digital' | 'string'
+export type TagSource = 'point' | 'manual' | 'expression'
+
+/** WS 스냅샷에 실리는 태그 현재값 (경량) */
+export interface TagLive {
+  id: number
+  name: string
+  group_id: number | null
+  kind: TagKind
+  unit: string
+  color: string
+  enabled: boolean
+  source: TagSource
+  bound: boolean
+  value: number | null
+  quality: TagQuality
+  alarm: TagAlarm
+  ts?: string | null
+}
+
+/** GET /api/tags → 태그 전체 정보 (임계값·바인딩 포함) */
+export interface TagRecord extends TagLive {
+  description: string
+  group_name: string | null
+  device_id: number | null
+  device_name: string | null
+  point_id: number | null
+  device_slave: number | null
+  point_name: string | null
+  precision: number | null
+  warn_low: number | null
+  warn_high: number | null
+  alarm_low: number | null
+  alarm_high: number | null
+  deadband: number
+  value_ts?: string | null
+  expression?: string | null
+  expression_error?: string | null
+}
+
+export interface TagGroup {
+  id: number
+  name: string
+  description: string
+  color: string
+  sort_order: number
+  tag_count: number
+}
+
+/** GET /api/tags/{id}/stats */
+export interface TagStats {
+  tag_id: number
+  window: number
+  count: number
+  min: number | null
+  max: number | null
+  avg: number | null
+  last: number | null
+  alarm: TagAlarm
+}
+
+/** GET /api/tags/{id}/history */
+export interface TagHistoryPoint {
+  ts: string
+  value: number
+  quality: string
 }
 
 // ---------- REST 응답 모델 ----------
@@ -143,6 +234,29 @@ export interface SerialConfig {
   /** 1 = 시뮬레이터 활성 */
   simulator: number
   updated_at: string
+}
+
+/**
+ * 데이터셋 프로파일 요약. backend: GET /api/datasets → DatasetSummary[]
+ *
+ * `devices` / `points` / `relations` 는 프로파일이 **심어질** 건수다
+ * (현재 DB 건수가 아니라 프로파일 정의 기준).
+ */
+export interface DatasetSummary {
+  /** 프로파일 id (예: "factory" / "water" / "building" / "blank") */
+  id: string
+  /** 표시 이름 (예: "공장 설비") */
+  name: string
+  /** 한 줄 설명 */
+  description: string
+  /** 기기 수 */
+  devices: number
+  /** 데이터 포인트 수 */
+  points: number
+  /** 데이터 관계 수 */
+  relations: number
+  /** 현재 활성 프로파일 여부 */
+  current: boolean
 }
 
 /** backend: GET /api/stats */

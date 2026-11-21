@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Check, Database, Download, HardDriveDownload, RefreshCw, RotateCcw } from 'lucide-react'
-import { downloadDbBackup, resetDb } from '../../store'
+import { downloadDbBackup } from '../../store'
 import { useFieldMon } from '../../store'
 import { useSettings } from '../../settingsStore'
+import { useDataset } from '../../datasetStore'
 import { Modal } from '../Modal'
 
 /**
@@ -10,7 +11,12 @@ import { Modal } from '../Modal'
  *
  * - 통계: telemetry_logs 건수, 마지막 패킷 시각 (`/api/stats`, `/api/logs?limit=1`)
  * - 백업: `GET /api/db/backup` → 브라우저 다운로드 (백엔드가 FileResponse 를 준다)
- * - 초기화: `POST /api/db/reset` → 확인 다이얼로그를 거쳐 시드로 복원
+ * - 초기화: `POST /api/db/load-dataset {name:'factory'}` → 확인 다이얼로그를 거쳐
+ *   **기본 공장 데이터로 리셋** (현재 활성 프로파일이 아니라 factory 로 되돌린다)
+ *
+ * "초기화" 버튼은 데이터셋 전환과 헷갈릴 수 있어 라벨을 "기본 공장 데이터로
+ * 리셋" 으로 명시했다. 다른 프로파일(water/building/blank)로 갈아끼우는 것은
+ * Tab 5 의 데이터셋 패널이 담당한다.
  *
  * 총 패킷 / 온라인 기기는 WS 스냅샷에서 바로 읽어 실시간으로 움직이고,
  * DB 전용 숫자(로그 건수 · 마지막 패킷 시각)는 3초 폴링으로 갱신한다.
@@ -38,6 +44,11 @@ export function DbPanel() {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetBusy, setResetBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // 데이터셋 전환 로직을 공유한다 — 전환 후 캐시 갱신(패킷·Tab2/3 목록·통계)과
+  // 성공 토스트까지 한 곳에서 처리된다.
+  const switchTo = useDataset((s) => s.switchTo)
+  const switching = useDataset((s) => s.switching)
 
   // DB 전용 통계 자동 갱신 — 탭이 백그라운드면 폴링을 멈춘다.
   // 탭이 다시 보이면 3초를 기다리지 않고 곧바로 한 번 갱신한다.
@@ -74,10 +85,12 @@ export function DbPanel() {
     setResetBusy(true)
     setError(null)
     try {
-      const res = await resetDb()
+      // "기본 공장 데이터로 리셋" — 현재 활성 프로파일이 아니라 항상 factory 로
+      // 되돌린다. (백엔드의 /api/db/reset 는 활성 프로파일을 따라가므로
+      //  라벨과 동작이 어긋나지 않도록 load-dataset 을 쓴다.)
+      await switchTo('factory')
       setResetOpen(false)
-      setLastAction(res.message ?? '초기 시드로 복원되었습니다.')
-      await refresh()
+      setLastAction('기본 공장 데이터로 리셋되었습니다.')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setResetOpen(false)
@@ -188,19 +201,23 @@ export function DbPanel() {
         <div className="rounded border border-red-900/50 bg-red-500/5 p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5">
             <RotateCcw size={12} className="text-red-400" />
-            <span className="text-[12px] font-semibold text-slate-200">DB 초기화</span>
+            <span className="text-[12px] font-semibold text-slate-200">기본 공장 데이터 리셋</span>
           </div>
           <p className="mb-2 text-[10px] leading-relaxed text-slate-500">
-            기기·포인트·관계와 수신 로그를 <span className="text-red-300">초기 시드</span>로 복원하고
-            AUTOINCREMENT 카운터까지 되돌립니다. 작업 중 만든 설정은 모두 사라집니다.
+            기기·포인트·관계와 수신 로그를 <span className="text-red-300">기본 공장 데이터
+            (factory)</span> 로 되돌리고 AUTOINCREMENT 카운터까지 되돌립니다. 작업 중
+            만든 설정은 모두 사라집니다.
+            <span className="text-slate-600"> (다른 데이터셋으로 전환은 위 데이터셋 패널을
+            사용하세요.)</span>
           </p>
           <button
             type="button"
             onClick={() => setResetOpen(true)}
-            className="flex items-center gap-1.5 rounded border border-red-700/60 bg-red-600/15 px-3 py-1.5 text-[12px] font-semibold text-red-300 transition-colors hover:bg-red-600/25"
+            disabled={switching !== null}
+            className="flex items-center gap-1.5 rounded border border-red-700/60 bg-red-600/15 px-3 py-1.5 text-[12px] font-semibold text-red-300 transition-colors hover:bg-red-600/25 disabled:opacity-50"
           >
             <RotateCcw size={12} />
-            초기 시드로 복원
+            기본 공장 데이터로 리셋
           </button>
         </div>
       </div>
@@ -208,8 +225,8 @@ export function DbPanel() {
       {/* 초기화 확인 다이얼로그 */}
       <Modal
         open={resetOpen}
-        title="DB를 초기화할까요?"
-        subtitle="초기 시드로 복원"
+        title="기본 공장 데이터로 리셋할까요?"
+        subtitle="factory · 기기 10대 / 포인트 22개 / 관계 4건"
         onClose={() => (resetBusy ? undefined : setResetOpen(false))}
         width="max-w-md"
         footer={
@@ -228,7 +245,7 @@ export function DbPanel() {
               disabled={resetBusy}
               className="rounded bg-red-600/80 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
             >
-              {resetBusy ? '초기화 중…' : '초기화 실행'}
+              {resetBusy ? '리셋 중…' : '리셋 실행'}
             </button>
           </>
         }
@@ -237,8 +254,8 @@ export function DbPanel() {
           <div className="flex items-start gap-2 rounded border border-red-900/60 bg-red-500/10 px-2.5 py-2 text-[11px] leading-relaxed text-red-200">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
             <span>
-              <span className="font-semibold text-red-300">초기 시드로 복원</span>하면 다음 데이터가 모두
-              삭제되고 처음 설치된 상태로 되돌아갑니다.
+              <span className="font-semibold text-red-300">현재 데이터(텔레메트리 로그 포함)가
+              모두 삭제됩니다.</span> 기본 공장 데이터로 되돌아갑니다. 계속할까요?
             </span>
           </div>
           <ul className="flex list-disc flex-col gap-1 pl-5 text-[11px] text-slate-400">

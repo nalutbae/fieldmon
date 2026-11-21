@@ -16,13 +16,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from . import db as dbmod
+from . import datasets as datasets_mod
 from . import engine
 from . import metrics
+from . import tags as tags_mod
 from .serial_reader import SerialReader
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("FIELDMON_DATA_DIR", BASE_DIR / "data"))
 DB_PATH = DATA_DIR / "fieldmon.db"
+
+# 최초 부팅 시 심을 데이터셋 프로파일 (env override).
+# 예) FIELDMON_SEED_DATASET=water uvicorn app.main:app
+SEED_DATASET = (os.environ.get("FIELDMON_SEED_DATASET") or datasets_mod.DEFAULT_DATASET_ID).strip()
 
 # 기기가 마지막 패킷을 보인 뒤 "오프라인"으로 판정하는 유예 시간.
 # 시뮬레이터는 등록 기기를 라운드로빈(0.45초/대)으로 돌리므로 동일 기기의
@@ -33,6 +39,9 @@ ONLINE_TIMEOUT_S = 8.0
 # 활성 관계 조건이 성립했을 때 대상 기기가 값을 끌어올리는 배율.
 # (예: 펌프 베어링 과열 → 냉각팬 가속, 보일러 과열 → 펌프 가압)
 RELATION_BOOST = 1.35
+
+# 태그 값 이력 보관기간 정리 주기 (초). 1시간마다.
+TAG_RETENTION_INTERVAL_S = 3600.0
 
 STATE: dict = {
     "db": None,
@@ -47,6 +56,13 @@ STATE: dict = {
     "simulator": engine.Simulator(interval_s=0.45),
     "serial_reader": SerialReader(),
     "started_at": time.time(),
+    # 현재 활성 데이터셋 프로파일 id (factory/water/building/blank)
+    "dataset": datasets_mod.DEFAULT_DATASET_ID,
+    # SCADA 태그 런타임 캐시 (tags.py가 관리)
+    "tags": [],
+    "tags_by_point": {},
+    "tag_state": {},
+    "tag_inserts": 0,
 }
 
 
@@ -79,7 +95,45 @@ async def refresh_cache():
     # 시뮬레이터는 실제 등록된 기기만 폴링한다 (slave 1~10 고정 아님).
     # 데이터 포인트가 아직 없는 기기는 송출할 값이 없으므로 라운드로빈에서 제외한다.
     with_points = {p["device_id"] for p in points}
-    STATE["simulator"].slaves = [d["slave_address"] for d in devs if d["id"] in with_points] or list(range(1, 11))
+    if devs:
+        STATE["simulator"].slaves = [
+            d["slave_address"] for d in devs if d["id"] in with_points
+        ] or list(range(1, 11))
+    else:
+        # blank 프로파일 — 기기가 0대면 아무것도 방송하지 않는다 (조용히 대기)
+        STATE["simulator"].slaves = []
+    # 태그 캐시도 함께 재구성 (데이터셋 전환 시 바인딩 재해석)
+    await tags_mod.refresh_tags(db, STATE)
+
+
+async def apply_dataset(dataset_id: str):
+    """데이터셋 프로파일을 전환한다.
+
+    1) 텔레메트리 포함 DB 전체 초기화 후 선택한 프로파일을 심는다
+    2) 메모리 상태(최신값·패킷 버퍼·히스테리시스·카운터)를 리셋한다
+    3) 시뮬레이터의 파형/스파이크 정의를 새 프로파일로 교체하고 캐시를 갱신한다
+
+    ``blank`` 프로파일은 기기·포인트·관계가 0건이라 아무것도 심지 않는다.
+    """
+    ds = datasets_mod.get_dataset(dataset_id)
+    if ds is None:
+        raise ValueError(f"알 수 없는 데이터셋: {dataset_id}")
+    db = STATE["db"]
+    await dbmod.reset_and_seed(db, ds)
+
+    s = STATE
+    s["latest"].clear()
+    s["packets"].clear()
+    s["active_relations"].clear()
+    s["relation_latch"].clear()
+    s["total_packets"] = 0
+    s["dataset"] = ds.id
+
+    # 파형/스파이크 정의 교체 — 전환된 프로파일의 값이 방송된다
+    s["simulator"].use_dataset(ds)
+    await refresh_cache()
+    print(f"[dataset] 데이터셋 전환: {ds.id} ({ds.name}) — 기기 {ds.device_count}대", flush=True)
+    return ds
 
 
 def device_by_slave(slave: int):
@@ -244,16 +298,32 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
     # 관계 평가 — 최신값 기준으로 다시 계산 (프레임마다 교체되므로 오래된 상태가 남지 않는다)
     STATE["active_relations"] = evaluate_relations(now)
 
+    # Raw Hex 콘솔 '해석' 열용 — 이름/값/단위/알람만 담은 경량 복사본.
+    # (point_id·경계값은 콘솔에서 쓰이지 않으므로 WS 페이로드에서 제외한다.
+    #  summary 는 기존대로 앞 3개 값만 담는다.)
+    packet_values = [
+        {
+            "name": v["name"],
+            "value": v["value"],
+            "unit": v["unit"],
+            "alarm": v["alarm"],
+        }
+        for v in values
+    ]
     STATE["packets"].appendleft({
         "ts": now,
         "device": dev["name"],
         "slave": addr,
         "hex": raw_hex,
         "summary": summary,
+        "values": packet_values,
     })
 
-    # 로깅 (비동기, 200행마다 정리)
     db = STATE["db"]
+    # 태그 값 기록 (바인딩된 태그가 없으면 즉시 반환)
+    await tags_mod.record_frame_values(db, STATE, values)
+
+    # 로깅 (비동기, 200행마다 정리)
     await db.execute(
         "INSERT INTO telemetry_logs (device_id, raw_hex, parsed) VALUES (?,?,?)",
         (dev["id"], raw_hex, json.dumps([{**v, "device": dev["name"]} for v in values], ensure_ascii=False)),
@@ -400,12 +470,19 @@ def build_snapshot():
         "simulator": STATE["simulator"].running,
         "serial": STATE["serial_reader"].as_dict(),
         "uptime_s": round(now - STATE["started_at"], 1),
+        "tags": tags_mod.tag_snapshot(STATE),
     }
 
 
 async def broadcast_loop():
     while True:
         await asyncio.sleep(0.3)
+        # 파생 태그는 프레임 배치가 끝난 뒤(= 브로드캐스트 직전) 1회만 평가한다.
+        if STATE.pop("derived_pending", False):
+            try:
+                await tags_mod.evaluate_expression_tags(STATE["db"], STATE)
+            except Exception as exc:  # noqa: BLE001 — 평가 실패가 브로드캐스트를 막아선 안 됨
+                print(f"[tags] 파생 태그 평가 실패: {exc}", flush=True)
         clients = list(STATE["ws_clients"])
         if not clients:
             continue
@@ -418,6 +495,21 @@ async def broadcast_loop():
                 stale.append(ws)
         for ws in stale:
             STATE["ws_clients"].discard(ws)
+
+
+async def tag_retention_loop():
+    """태그 값 이력 보관기간 정리 (주기적 트림).
+
+    보관기간은 ``FIELDMON_TAG_HISTORY_DAYS`` (기본 7일).
+    시작 직후 1회 정리하고, 이후 ``TAG_RETENTION_INTERVAL_S`` 마다 반복한다.
+    """
+    days = tags_mod.tag_history_days()
+    while True:
+        try:
+            await tags_mod.prune_tag_values(STATE["db"], days)
+        except Exception as exc:
+            print(f"[tags] 이력 정리 실패: {exc}", flush=True)
+        await asyncio.sleep(TAG_RETENTION_INTERVAL_S)
 
 
 # ---------- 입출력 모드 (시뮬레이터 ↔ 실 시리얼) ----------
@@ -461,16 +553,29 @@ async def lifespan(app: FastAPI):
     await db.execute("PRAGMA foreign_keys=ON")
     STATE["db"] = db
     await dbmod.create_schema(db)
-    await dbmod.seed_if_empty(db)
+    # 최초 부팅이면 FIELDMON_SEED_DATASET 프로파일을 심고,
+    # 이미 데이터가 있으면 활성 프로파일을 DB 설정에서 복원한다.
+    await dbmod.seed_if_empty(db, dataset=SEED_DATASET)
+    await dbmod.ensure_sample_tags(db)
+    current = await dbmod.resolve_current_dataset(db)
+    ds = datasets_mod.get_dataset(current) or datasets_mod.get_dataset(datasets_mod.DEFAULT_DATASET_ID)
+    if ds is not None:
+        STATE["dataset"] = ds.id
+        # 시뮬레이터가 현재 프로파일의 파형/스파이크로 방송하도록 교체
+        STATE["simulator"].use_dataset(ds)
     await refresh_cache()
     await apply_io_mode()
     btask = asyncio.create_task(broadcast_loop())
+    ttask = asyncio.create_task(tag_retention_loop())
     try:
         yield
     finally:
         btask.cancel()
         with suppress(asyncio.CancelledError):
             await btask
+        ttask.cancel()
+        with suppress(asyncio.CancelledError):
+            await ttask
         STATE["simulator"].stop()
         await STATE["serial_reader"].stop()
         await db.close()

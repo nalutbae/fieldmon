@@ -2,10 +2,12 @@ import { create } from 'zustand'
 import type {
   DataPointRecord,
   DataPointValue,
+  DatasetSummary,
   Device,
   DeviceRecord,
   LogRecord,
   Packet,
+  TagLive,
   Relation,
   RelationRecord,
   SerialConfig,
@@ -125,9 +127,39 @@ export async function downloadDbBackup(): Promise<string> {
   return filename
 }
 
-/** DB를 시드 데이터로 초기화 (로그·카운터·AUTOINCREMENT 포함). */
+/**
+ * DB를 **현재 활성 데이터셋** 시드로 초기화 (로그·카운터·AUTOINCREMENT 포함).
+ *
+ * 프런트의 "기본 공장 데이터로 리셋" 버튼은 라벨과 동작을 일치시키기 위해
+ * 이 엔드포인트 대신 `loadDataset('factory')` 를 쓴다 — 라벨이 "factory" 라면
+ * 실제 결과도 factory 여야 한다.
+ */
 export const resetDb = () =>
   request<{ ok: boolean; message: string }>('/db/reset', { method: 'POST' })
+
+// ---------- 데이터셋 프로파일 ----------
+
+/** 사용 가능한 데이터셋 프로파일 목록 (현재 활성 프로파일 표시 포함). */
+export const getDatasets = () => request<DatasetSummary[]>('/datasets')
+
+/**
+ * 데이터셋 프로파일을 전환한다 (전체 초기화 후 재시드 — 파괴적 작업).
+ *
+ * 백엔드는 `confirm=true` 를 요구한다. 프런트에서 확인 다이얼로그를 거쳐
+ * 호출할 때만 `true` 를 넘긴다.
+ */
+export const loadDataset = (name: string) =>
+  request<{
+    ok: boolean
+    dataset: string
+    message: string
+    devices: number
+    points: number
+    relations: number
+  }>('/db/load-dataset', {
+    method: 'POST',
+    body: JSON.stringify({ name, confirm: true }),
+  })
 
 export interface SerialPortInfo {
   device: string
@@ -141,10 +173,10 @@ export interface SerialPortInfo {
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
 
-export type TabId = 'monitor' | 'devices' | 'relations' | 'twin' | 'settings'
+export type TabId = 'monitor' | 'devices' | 'relations' | 'tags' | 'twin' | 'settings'
 
 /** 백엔드가 노출하는 활성 탭 목록. App.tsx 사이드바가 이 순서를 따른다. */
-export const TAB_IDS: TabId[] = ['monitor', 'devices', 'relations', 'twin', 'settings']
+export const TAB_IDS: TabId[] = ['monitor', 'devices', 'relations', 'tags', 'twin', 'settings']
 
 const RECONNECT_BASE_MS = 1000
 const RECONNECT_MAX_MS = 15000
@@ -179,6 +211,15 @@ function clearTimers() {
 
 /** 콘솔 히스토리 최대 행 수. */
 export const PACKET_HISTORY_MAX = 300
+
+/**
+ * Raw Hex 콘솔 폰트 크기 단계 (px).
+ * A- / A+ 버튼이 이 배열 안에서만 이동한다 (0 = 가장 작게).
+ */
+export const CONSOLE_FONT_STEPS = [9, 10, 11, 12, 14, 16] as const
+
+/** 기본 콘솔 폰트 크기 단계 (11px = 기존 값). */
+export const CONSOLE_FONT_STEP_DEFAULT = 2
 
 /**
  * 패킷 중복 제거 키.
@@ -267,6 +308,14 @@ function computeRate(snap: WsSnapshot): number {
 function applySnapshot(snap: WsSnapshot) {
   const rate = computeRate(snap)
 
+  // 서버가 총 패킷 카운터를 되돌린 경우(재시작 · 데이터셋 전환)에는
+  // 이전 세션의 패킷이 누적 버퍼에 남아 새 데이터와 섞여 보인다 → 버퍼를 비운다.
+  // 스냅샷이 만들어진 시점과 도착 시점이 달라 "전환 직전" 스냅샷이 뒤늦게
+  // 도착할 수 있으므로, 다음 스냅샷의 카운터 감소로 한 번 더 정리된다.
+  if (snap.total_packets < useFieldMon.getState().totalPackets) {
+    resetPacketHistory()
+  }
+
   useFieldMon.setState({
     snapshot: snap,
     devices: snap.devices,
@@ -277,6 +326,7 @@ function applySnapshot(snap: WsSnapshot) {
     uptimeS: snap.uptime_s,
     packetsPerSecond: rate,
     lastMessageAt: Date.now(),
+    tagsLive: snap.tags ?? [],
   })
 }
 
@@ -382,6 +432,12 @@ export interface FieldMonState {
   packetsPaused: boolean
   /** Raw Hex 콘솔 텍스트 필터 */
   consoleFilter: string
+  /** 태그 현재값 (WS 스냅샷) */
+  tagsLive: TagLive[]
+  /** Raw Hex 콘솔 전체화면(오버레이) 확대 여부 */
+  consoleExpanded: boolean
+  /** Raw Hex 콘솔 폰트 크기 단계 인덱스 (CONSOLE_FONT_STEPS 기준) */
+  consoleFontStep: number
 
   // 액션
   connect: () => void
@@ -392,6 +448,12 @@ export interface FieldMonState {
   toggleSimulator: (enabled: boolean) => Promise<void>
   setPacketsPaused: (paused: boolean) => void
   setConsoleFilter: (filter: string) => void
+  setConsoleExpanded: (expanded: boolean) => void
+  /**
+   * 콘솔 폰트 크기 단계 변경.
+   * 함수형 갱신도 받는다 — 연속 클릭 시 이전 렌더의 값을 읽어 한 단계만 이동하는 버그를 막는다.
+   */
+  setConsoleFontStep: (step: number | ((prev: number) => number)) => void
   clearPackets: () => void
 }
 
@@ -415,6 +477,9 @@ export const useFieldMon = create<FieldMonState>((set, get) => ({
   selectedDeviceId: null,
   packetsPaused: false,
   consoleFilter: '',
+  tagsLive: [],
+  consoleExpanded: false,
+  consoleFontStep: CONSOLE_FONT_STEP_DEFAULT,
 
   connect: () => {
     shouldReconnect = true
@@ -469,6 +534,16 @@ export const useFieldMon = create<FieldMonState>((set, get) => ({
   },
 
   setConsoleFilter: (filter) => set({ consoleFilter: filter }),
+
+  setConsoleExpanded: (expanded) => set({ consoleExpanded: expanded }),
+
+  setConsoleFontStep: (step) =>
+    set((s) => {
+      const next = typeof step === 'function' ? step(s.consoleFontStep) : step
+      return {
+        consoleFontStep: Math.max(0, Math.min(CONSOLE_FONT_STEPS.length - 1, next)),
+      }
+    }),
 
   clearPackets: () => {
     set({ packets: resetPacketHistory() })

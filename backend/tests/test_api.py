@@ -70,6 +70,35 @@ class TestApi(unittest.TestCase):
                     "pos_z", "mesh_id", "online", "last_seen", "values", "alarms"):
             self.assertIn(key, dev)
 
+    def test_packet_carries_parsed_values(self):
+        """패킷은 해석값 목록(values)을 함께 실어 나간다 — 콘솔 '해석' 열의 데이터 원본.
+
+        기존 키(ts/device/slave/hex/summary)는 그대로 유지되어야 하고,
+        values 항목은 name/value/unit/alarm 4개 키를 갖는다.
+        """
+        # slave 1 (사출성형 펌프 A) — 포인트 3개 (토출 압력/베어링 온도/모터 전류)
+        frame = engine.build_frame(1, b"\x00\x00\x00\x00\x00\x00")
+        r = self.client.post("/api/serial/inject", json={"hex": frame.hex()})
+        self.assertEqual(r.status_code, 200, r.text)
+
+        with self.client.websocket_connect("/ws/telemetry") as ws:
+            snap = ws.receive_json()
+        packets = [p for p in snap["packets"] if p["slave"] == 1]
+        self.assertTrue(packets, "slave 1 패킷이 스냅샷에 없다")
+
+        pkt = packets[0]
+        for key in ("ts", "device", "slave", "hex", "summary", "values"):
+            self.assertIn(key, pkt)
+        self.assertTrue(pkt["values"], "values 가 비어 있다")
+        for item in pkt["values"]:
+            self.assertEqual(set(item.keys()), {"name", "value", "unit", "alarm"})
+        self.assertEqual(
+            [v["name"] for v in pkt["values"]],
+            ["토출 압력", "베어링 온도", "모터 전류"],
+        )
+        # 요약 문자열은 기존 그대로 앞 3개 값 (회귀 방지)
+        self.assertIn("토출 압력=", pkt["summary"])
+
     # ---------- 입력 검증 (500 으로 새지 않아야 한다) ----------
 
     def test_device_missing_required_field_returns_400(self):

@@ -13,6 +13,8 @@ export function MonitorTab() {
   const packets = useFieldMon((s) => s.packets)
   const selectedDeviceId = useFieldMon((s) => s.selectedDeviceId)
   const selectDevice = useFieldMon((s) => s.selectDevice)
+  // 콘솔이 오버레이로 떠 있으면 자리는 비워 두고 카드 그리드가 공간을 채운다.
+  const consoleExpanded = useFieldMon((s) => s.consoleExpanded)
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3">
@@ -39,8 +41,8 @@ export function MonitorTab() {
         </div>
       </div>
 
-      {/* Raw Hex 콘솔 */}
-      <div className="h-[240px] shrink-0">
+      {/* Raw Hex 콘솔 — 확대 모드에서는 body 최상단 오버레이로 떠오른다 */}
+      <div className={consoleExpanded ? 'hidden' : 'h-[240px] shrink-0'}>
         <RawHexConsole packets={packets} />
       </div>
     </div>

@@ -1,8 +1,12 @@
 """시뮬레이터 엔진 + 패킷 파서 + 관계 평가.
 
 프레임 포맷: 7E | addr(1) | 0x03 | len(1) | data[N] | CRC16(LE, Modbus)(2) | 7E
-시뮬레이터는 10대 공장 설비가 주기적으로 응답 프레임을 보내는 상황을 모사한다.
-실제 시리얼 수신도 handle_frame() 으로 동일 경로를 탄다.
+시뮬레이터는 데이터셋(factory/water/building/blank)에 정의된 설비들이 주기적으로
+응답 프레임을 보내는 상황을 모사한다. 실제 시리얼 수신도 handle_frame() 으로
+동일 경로를 탄다.
+
+파형/스파이크 정의는 데이터셋별로 주입된다 — Simulator 는 wave_table 과
+spike_scenarios 를 인스턴스 속성으로 갖고, 앱이 전환 시 교체한다.
 """
 
 from __future__ import annotations
@@ -15,24 +19,13 @@ import struct
 import time
 from dataclasses import dataclass
 
+from .codec import DATA_TYPE_BYTES, type_byte_length  # noqa: F401 — 하위 호환 재export
+from .datasets.factory import SPIKE_SCENARIOS as _SPIKE_SCENARIOS
+from .datasets.factory import WAVE_TABLE
+from .wave import Wave  # noqa: F401 — 하위 호환 재export
+
 FRAME_STX = 0x7E
 FUNC_READ = 0x03
-
-# 데이터 타입별 자연 바이트 길이.
-# 포인트 정의 검증(API 400 처리)과 디코딩 가드 양쪽에서 함께 사용한다.
-DATA_TYPE_BYTES = {
-    "INT8": 1, "UINT8": 1, "BIT": 1,
-    "INT16": 2, "UINT16": 2,
-    "INT32": 4, "UINT32": 4, "FLOAT32": 4,
-}
-
-
-def type_byte_length(data_type: str) -> int:
-    """지원 데이터 타입의 자연 바이트 길이. 미지원 타입은 ValueError."""
-    try:
-        return DATA_TYPE_BYTES[data_type.upper()]
-    except KeyError:
-        raise ValueError(f"unknown type {data_type}")
 
 
 def crc16_modbus(data: bytes) -> int:
@@ -172,68 +165,9 @@ def compare_hysteresis(op: str, value: float, threshold: float, was_active: bool
     return compare(op, value, threshold)
 
 
-@dataclass
-class Wave:
-    """느리게 출렁이는 설비 파라미터 값."""
-    base: float
-    amp: float
-    period: float
-    phase: float
-    noise: float
-    min_v: float = 0.0
-    max_v: float = 1e9
-
-    def sample(self, t: float) -> float:
-        v = self.base + self.amp * math.sin(2 * math.pi * t / self.period + self.phase)
-        v += random.gauss(0, self.noise)
-        return max(self.min_v, min(self.max_v, v))
-
-
-# (slave, point_name) -> Wave 정의 — 공장 설비 데모 시나리오
-#
-# Wave 값은 "표시 단위"(engineering value)다. scale 이 붙는 데이터 포인트는
-# value / scale 로 바이트에 담고(value/scale), 수신 시 * scale 로 되돌린다.
-# FLOAT32 + scale=0.001 포인트는 1000배 조심해야 한다 (raw 420000 ↔ 420 kW).
-WAVE_TABLE = {
-    (1, "토출 압력"): Wave(12.0, 1.2, 40, 0.0, 0.15, 4, 25),
-    (1, "베어링 온도"): Wave(68.0, 12.0, 75, 1.2, 0.8, 20, 110),   # 간헐적 과열
-    (1, "모터 전류"): Wave(32.0, 3.0, 25, 0.4, 0.6, 0, 80),
-    (2, "팬 RPM"): Wave(880.0, 220.0, 60, 2.0, 12.0, 100, 1500),   # 관계(과열)에 따라 상승 반영
-    (2, "진동"): Wave(2.4, 0.9, 35, 0.9, 0.1, 0, 8),
-    (3, "토출 압력"): Wave(8.6, 1.1, 50, 0.5, 0.08, 4, 11),
-    (3, "토출 온도"): Wave(78.0, 8.0, 90, 2.2, 0.5, 20, 120),
-    (4, "컨베이어 속도"): Wave(1.2, 0.15, 45, 0.1, 0.02, 0.3, 2.5),
-    (4, "적재 하중"): Wave(55.0, 12.0, 30, 1.1, 1.2, 0, 100),
-    (5, "증기 압력"): Wave(0.8, 0.05, 80, 0.7, 0.004, 0.5, 1.1),
-    (5, "수위"): Wave(65.0, 4.0, 60, 1.5, 0.3, 25, 95),
-    (5, "드럼 온도"): Wave(162.0, 10.0, 70, 0.2, 0.7, 120, 200),    # 간헐적 과열
-    (6, "배기 온도"): Wave(26.0, 3.0, 120, 0.9, 0.2, 5, 45),
-    (6, "풍량"): Wave(4200.0, 400.0, 55, 1.8, 40.0, 1000, 6500),
-    # scale=0.001 → 표시 단위(kW)로 적는다 (raw 420000 ↔ 420 kW)
-    (7, "수전력"): Wave(420.0, 60.0, 80, 2.6, 2.5, 50, 900),
-    (7, "주파수"): Wave(60.0, 0.08, 200, 0.0, 0.012, 59.3, 60.7),
-    (8, "진공도"): Wave(-88.0, 5.0, 40, 1.0, 0.4, -100, -50),
-    (8, "사이클 카운트"): Wave(1030.0, 0.0, 99999, 0.0, 0.0, 0, 100000),  # 단조 증가 흉내
-    (9, "냉수 입구"): Wave(17.5, 0.8, 90, 0.3, 0.1, 10, 26),
-    (9, "냉수 출구"): Wave(7.2, 0.6, 90, 1.4, 0.08, 4, 12),
-    (10, "메인 전류"): Wave(280.0, 60.0, 70, 2.1, 3.0, 120, 550),
-    # scale=0.001 → 표시 단위(kW)로 적는다 (raw 180000 ↔ 180 kW)
-    (10, "유효 전력"): Wave(180.0, 30.0, 70, 1.0, 1.2, 50, 350),
-}
-
-# 특별 시나리오: 펌프 베어링 온도가 주기적으로 90°C를 넘도록 강제 (관계 동작 데모)
-_SPIKE_EVERY_S = 45.0
-_SPIKE_DURATION_S = 12.0
-
-# 시드 관계 4개가 모두 실제로 발동하도록 하는 주기적 스파이크 시나리오.
-# (기기, 포인트, 주기 초, 지속 초, 강제 값, 진폭)
-#
-# - 드럼 온도 > 175  → 관계 #3 (보일러 과열 → 펌프 가압)
-# - 메인 전류 > 420  → 관계 #4 (배전반 과부하 → 발전기 부하)
-_SPIKE_SCENARIOS = [
-    (5, "드럼 온도", 70.0, 14.0, 182.0, 6.0),
-    (10, "메인 전류", 55.0, 12.0, 445.0, 25.0),
-]
+# Wave / WAVE_TABLE / _SPIKE_SCENARIOS 은 app/datasets/factory.py 에서 가져온다.
+# (데이터셋 패키지가 정의의 유일한 소스가 되도록 — engine 과 datasets 가 같은 값을 쓴다)
+# 하위 호환: engine.WAVE_TABLE, engine._SPIKE_SCENARIOS, engine.Wave 이름은 유지된다.
 
 
 @dataclass
@@ -242,15 +176,32 @@ class SimState:
 
 
 class Simulator:
-    """공장 설비 10대의 가상 측정값을 주기적으로 DB 스펙에 맞게 송출."""
+    """데이터셋에 정의된 설비들의 가상 측정값을 주기적으로 DB 스펙에 맞게 송출.
 
-    def __init__(self, interval_s: float = 0.45):
+    파형(wave_table)과 스파이크(spike_scenarios)는 인스턴스 속성이라서
+    데이터셋 전환 시 교체할 수 있다. 기본값은 factory 프로파일이다.
+    """
+
+    def __init__(
+        self,
+        interval_s: float = 0.45,
+        wave_table: dict[tuple[int, str], Wave] | None = None,
+        spike_scenarios: tuple[tuple[int, str, float, float, float, float], ...] | None = None,
+    ):
         self.interval_s = interval_s
         self.running = False
         self.state = SimState()
         self._task: asyncio.Task | None = None
         # 폴링 대상 slave 목록 — 앱이 DB의 기기 목록으로 갱신한다 (기본값은 시드 10대).
         self.slaves: list[int] = list(range(1, 11))
+        # 데이터셋별 파형/스파이크 정의 (기본값 = factory).
+        self.wave_table = WAVE_TABLE if wave_table is None else wave_table
+        self.spike_scenarios = _SPIKE_SCENARIOS if spike_scenarios is None else spike_scenarios
+
+    def use_dataset(self, dataset) -> None:
+        """데이터셋을 전환한다 — 파형/스파이크 정의를 함께 교체한다."""
+        self.wave_table = dataset.wave_table
+        self.spike_scenarios = dataset.spike_scenarios
 
     def start(self, handler):
         if self.running:
@@ -268,8 +219,12 @@ class Simulator:
         while self.running:
             t = time.time()
             self.state.tick += 1
-            # 등록된 기기를 라운드로빈으로 한 대씩 송출
-            slaves = self.slaves or list(range(1, 11))
+            # 등록된 기기를 라운드로빈으로 한 대씩 송출.
+            # 기기가 0대(blank)면 아무것도 방송하지 않고 조용히 대기한다.
+            slaves = self.slaves
+            if not slaves:
+                await asyncio.sleep(self.interval_s)
+                continue
             slave = slaves[(self.state.tick - 1) % len(slaves)]
             try:
                 await handler(slave, self.sample_device(slave, t))
@@ -279,28 +234,17 @@ class Simulator:
                 print(f"[simulator] device {slave} 처리 오류: {exc}", flush=True)
             await asyncio.sleep(self.interval_s)
 
-    @staticmethod
-    def sample_device(slave: int, t: float) -> dict[str, float]:
+    def sample_device(self, slave: int, t: float) -> dict[str, float]:
         """디바이스의 point name → 측정값 맵 (DB 스펙은 handler가 알고 조립한다)."""
         values: dict[str, float] = {}
-        for (s, name), wave in WAVE_TABLE.items():
+        for (s, name), wave in self.wave_table.items():
             if s != slave:
                 continue
-            v = wave.sample(t)
-            # 펌프 베어링: 주기적 과열 스파이크 (관계 데모)
-            if (slave, name) == (1, "베어링 온도"):
-                phase = t % _SPIKE_EVERY_S
-                if phase < _SPIKE_DURATION_S:
-                    v = max(v, 88.0 + math.sin(t * 0.8) * 3)
-            # 컴프레서 압력도 간헐적으로 경계 초과
-            if (slave, name) == (3, "토출 압력"):
-                phase = (t + 22) % 60.0
-                if phase < 8.0:
-                    v = max(v, 9.3 + math.sin(t) * 0.2)
-            values[name] = v
+            values[name] = wave.sample(t)
 
-        # 시드 관계 #3/#4 전용 스파이크 — 임계값을 확실히 넘어야 링크가 보인다
-        for s, name, period, duration, forced, swing in _SPIKE_SCENARIOS:
+        # 관계 발동용 스파이크 — 임계값을 확실히 넘어야 링크가 보인다.
+        # 데이터셋별로 정의되며, 값은 반드시 기존 값 이상으로 밀어 올린다.
+        for s, name, period, duration, forced, swing in self.spike_scenarios:
             if s != slave:
                 continue
             phase = t % period

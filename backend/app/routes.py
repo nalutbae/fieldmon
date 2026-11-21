@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisc
 from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from . import datasets as datasets_mod
 from . import engine
 from . import main as state
 from . import metrics as metrics_mod
@@ -499,29 +500,76 @@ async def db_backup():
     return FileResponse(dst, filename=dst.name, media_type="application/octet-stream")
 
 
+@router.get("/api/db/reset")
 @router.post("/api/db/reset")
 async def db_reset():
-    """시드 데이터로 되돌린다. 메모리 상태(최신값/패킷 버퍼/카운터)도 함께 비운다."""
-    db = state.STATE["db"]
-    for table in ("telemetry_logs", "data_relations", "data_points", "devices"):
-        await db.execute(f"DELETE FROM {table}")
-    # AUTOINCREMENT 카운터까지 되돌려 재현 가능한 상태로 만든다 (id가 1부터 다시 시작)
+    """시드 데이터로 되돌린다. 메모리 상태(최신값/패킷 버퍼/카운터)도 함께 비운다.
+
+    되돌릴 프로파일은 현재 활성 데이터셋을 그대로 따른다
+    (water 로 전환한 뒤 초기화하면 water 로 복원된다).
+    """
+    current = state.STATE.get("dataset") or datasets_mod.DEFAULT_DATASET_ID
+    ds = await state.apply_dataset(current)
+    print(f"[db] 시드 데이터로 초기화 완료 (데이터셋: {ds.id})", flush=True)
+    return {
+        "ok": True,
+        "message": f"초기 데이터로 재설정되었습니다. (데이터셋: {ds.name})",
+        "dataset": ds.id,
+    }
+
+
+# ---------- 데이터셋 프로파일 ----------
+
+@router.get("/api/datasets")
+async def list_datasets():
+    """사용 가능한 데이터셋 프로파일 목록.
+
+    각 항목: ``id`` · ``name`` · ``description`` · ``devices`` · ``points`` ·
+    ``relations`` (건수) · ``current`` (활성 프로파일 여부).
+    """
+    current = state.STATE.get("dataset")
+    return [
+        ds.summary(current=ds.id == current)
+        for ds in datasets_mod.list_datasets()
+    ]
+
+
+@router.post("/api/db/load-dataset")
+async def load_dataset(payload: dict):
+    """데이터셋 프로파일을 전환한다 (전체 초기화 후 시드).
+
+    파라미터
+    --------
+    name : str      전환할 프로파일 id (``factory`` / ``water`` / ``building`` / ``blank``)
+    confirm : bool  파괴적 작업 확인 — true 가 아니면 400 으로 거절한다
+
+    처리 순서: 텔레메트리 포함 전체 초기화 → 선택 프로파일 시드 →
+    메모리 상태(최신값/패킷/히스테리시스/카운터) 리셋 → 캐시 갱신.
+    ``blank`` 는 기기·포인트·관계 0건이라 아무것도 심지 않는다.
+    """
+    if not as_bool(payload.get("confirm"), default=False):
+        raise HTTPException(400, "confirm=true 가 필요합니다 (전체 초기화 · 파괴적 작업)")
+
+    name = str(payload.get("name") or "").strip().lower()
+    if not name:
+        raise HTTPException(400, "데이터셋 이름이 필요합니다")
+    ds = datasets_mod.get_dataset(name)
+    if ds is None:
+        available = ", ".join(d.id for d in datasets_mod.list_datasets())
+        raise HTTPException(404, f"알 수 없는 데이터셋: {name} (사용 가능: {available})")
+
     try:
-        await db.execute(
-            "DELETE FROM sqlite_sequence WHERE name IN ('devices','data_points','data_relations','telemetry_logs')"
-        )
-    except aiosqlite.OperationalError:
-        pass  # 아직 AUTOINCREMENT 카운터가 없는 빈 DB
-    await state.dbmod.seed_if_empty(db)
-    await state.refresh_cache()
-    s = state.STATE
-    s["latest"].clear()
-    s["packets"].clear()
-    s["active_relations"].clear()
-    s["relation_latch"].clear()
-    s["total_packets"] = 0
-    print("[db] 시드 데이터로 초기화 완료", flush=True)
-    return {"ok": True, "message": "초기 시드 데이터로 재설정되었습니다."}
+        applied = await state.apply_dataset(ds.id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {
+        "ok": True,
+        "dataset": applied.id,
+        "message": f"'{applied.name}' 데이터셋으로 전환되었습니다.",
+        "devices": applied.device_count,
+        "points": applied.point_count,
+        "relations": applied.relation_count,
+    }
 
 
 # ---------- 원시 패킷 수동 주입 (디버깅용) ----------
@@ -539,6 +587,386 @@ async def inject_packet(payload: dict):
     if not ok:
         raise HTTPException(400, f"프레임 처리 실패: {reason}")
     return {"ok": True, "bytes": len(raw), "detail": reason}
+
+
+# ---------- 태그 (SCADA 스타일) ----------
+
+from . import tags as tags_mod
+
+_TAG_KINDS = ("analog", "digital", "string")
+
+
+async def _resolve_point_binding(db, payload: dict) -> dict:
+    pid = payload.get("point_id")
+    if pid is None:
+        raise HTTPException(400, "source='point' 인 태그는 point_id 가 필요합니다")
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "point_id는 정수여야 합니다")
+    row = await (await db.execute(
+        "SELECT dp.id, dp.name, d.id AS device_id, d.slave_address, d.name AS device_name"
+        " FROM data_points dp JOIN devices d ON d.id = dp.device_id WHERE dp.id = ?",
+        (pid,),
+    )).fetchone()
+    if not row:
+        raise HTTPException(404, f"point_id {pid} 없음")
+    return {"point_id": row[0], "point_name": row[1], "device_id": row[2],
+            "device_slave": row[3], "device_name": row[4]}
+
+
+def _num_or_none(v):
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"숫자여야 합니다: {v!r}")
+
+
+#: 통계 창 지원 목록 — "?window=300s|3600s|86400s"
+TAG_WINDOWS = {"300s": 300, "3600s": 3600, "86400s": 86400}
+
+
+def _parse_window_seconds(window: str | None) -> int:
+    """'?window=300s|3600s|86400s' → 초. 순수 숫자(초)도 허용한다.
+
+    지원하지 않는 값은 400 — 조용히 기본값으로 떨어지면 화면이 잘못된
+    구간(예: 1시간)을 "조회 성공"으로 보여준다.
+    """
+    text = str(window or "").strip().lower()
+    if not text:
+        return TAG_WINDOWS["3600s"]
+    if text in TAG_WINDOWS:
+        return TAG_WINDOWS[text]
+    # "300" → 300초, "300s" → 300초
+    digits = text[:-1] if text.endswith("s") else text
+    if digits.isdigit():
+        seconds = int(digits)
+        if seconds > 0:
+            return seconds
+    raise HTTPException(
+        400,
+        f"지원하지 않는 window: {window} (사용 가능: {', '.join(TAG_WINDOWS)} 또는 초 단위 숫자)",
+    )
+
+
+@router.get("/api/tag-groups")
+async def list_tag_groups():
+    db = state.STATE["db"]
+    rows = await (await db.execute(
+        "SELECT g.id, g.name, g.description, g.color, g.sort_order,"
+        " (SELECT COUNT(*) FROM tags t WHERE t.group_id = g.id) AS tag_count"
+        " FROM tag_groups g ORDER BY g.sort_order, g.name"
+    )).fetchall()
+    return {"groups": [
+        {"id": r[0], "name": r[1], "description": r[2], "color": r[3],
+         "sort_order": r[4], "tag_count": r[5]}
+        for r in rows
+    ]}
+
+
+@router.post("/api/tag-groups")
+async def create_tag_group(payload: dict):
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "그룹 이름이 필요합니다")
+    db = state.STATE["db"]
+    try:
+        cur = await db.execute(
+            "INSERT INTO tag_groups (name, description, color, sort_order) VALUES (?,?,?,?)",
+            (name, str(payload.get("description") or ""),
+             str(payload.get("color") or "#22d3ee"), int(payload.get("sort_order") or 0)),
+        )
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        raise HTTPException(409, f"그룹 '{name}' 이미 존재")
+    return {"id": cur.lastrowid, "name": name}
+
+
+@router.delete("/api/tag-groups/{group_id}")
+async def delete_tag_group(group_id: int):
+    db = state.STATE["db"]
+    cur = await db.execute("DELETE FROM tag_groups WHERE id=?", (group_id,))
+    if cur.rowcount == 0:
+        await db.rollback()
+        raise HTTPException(404, f"그룹 {group_id} 없음")
+    await db.commit()
+    await state.refresh_cache()
+    return {"ok": True}
+
+
+@router.get("/api/tags")
+async def list_tags():
+    return {"tags": [tags_mod.tag_public(t, state.STATE) for t in state.STATE.get("tags", [])]}
+
+
+@router.post("/api/tags")
+async def create_tag(payload: dict):
+    require_fields(payload, "name")
+    name = str(payload["name"]).strip()
+    if not name:
+        raise HTTPException(400, "태그 이름이 필요합니다")
+    kind = str(payload.get("kind") or "analog")
+    if kind not in _TAG_KINDS:
+        raise HTTPException(400, f"kind 는 {', '.join(_TAG_KINDS)} 중 하나여야 합니다")
+    source = str(payload.get("source") or "point")
+    if source not in ("point", "manual", "expression"):
+        raise HTTPException(400, "source 는 point | manual | expression 중 하나여야 합니다")
+
+    expression = payload.get("expression")
+    if source == "expression":
+        expression = str(expression or "").strip()
+        if not expression:
+            raise HTTPException(400, "수식(expression)이 비어 있습니다")
+        err = tags_mod.validate_expression(state.STATE.get("tags", []), name, expression)
+        if err:
+            raise HTTPException(400, f"수식 오류: {err}")
+    else:
+        expression = None
+
+    db = state.STATE["db"]
+    binding = {"point_id": None, "device_id": None, "device_slave": None,
+               "device_name": None, "point_name": None}
+    if source == "point":
+        binding = await _resolve_point_binding(db, payload)
+
+    group_id = payload.get("group_id")
+    if group_id is not None:
+        if not await row_exists(db, "tag_groups", int(group_id)):
+            raise HTTPException(404, f"그룹 {group_id} 없음")
+        group_id = int(group_id)
+
+    try:
+        cur = await db.execute(
+            "INSERT INTO tags (name, description, group_id, kind, source,"
+            " device_id, point_id, device_slave, point_name, unit, precision,"
+            " warn_low, warn_high, alarm_low, alarm_high, deadband, color, enabled, expression)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (name, str(payload.get("description") or ""), group_id, kind, source,
+             binding["device_id"], binding["point_id"], binding["device_slave"], binding["point_name"],
+             str(payload.get("unit") or ""),
+             int(payload["precision"]) if payload.get("precision") is not None else None,
+             _num_or_none(payload.get("warn_low")), _num_or_none(payload.get("warn_high")),
+             _num_or_none(payload.get("alarm_low")), _num_or_none(payload.get("alarm_high")),
+             float(payload.get("deadband") or 0.0),
+             str(payload.get("color") or "#22d3ee"),
+             1 if as_bool(payload.get("enabled"), True) else 0,
+             expression),
+        )
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        raise HTTPException(409, f"태그 '{name}' 이미 존재")
+    await state.refresh_cache()
+    tag = next((t for t in state.STATE["tags"] if t["id"] == cur.lastrowid), None)
+    return tags_mod.tag_public(tag, state.STATE) if tag else {"id": cur.lastrowid}
+
+
+@router.patch("/api/tags/{tag_id}")
+async def update_tag(tag_id: int, payload: dict):
+    db = state.STATE["db"]
+    if not await row_exists(db, "tags", tag_id):
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+
+    # 이름을 바꾸면 그 이름을 참조하는 표현식 태그가 깨진다 → 선제적으로 차단
+    if "name" in payload and payload["name"] is not None:
+        new_name = str(payload["name"]).strip()
+        cur = await (await db.execute("SELECT name FROM tags WHERE id=?", (tag_id,))).fetchone()
+        if cur and cur[0] != new_name:
+            dependents = tags_mod.find_expression_dependents(state.STATE.get("tags", []), cur[0])
+            if dependents:
+                raise HTTPException(
+                    409,
+                    f"'{cur[0]}' 을(를) 참조하는 표현식 태그가 있습니다: {', '.join(dependents)}. "
+                    "해당 수식을 먼저 수정하세요.",
+                )
+
+    sets, args = [], []
+    for key in ("name", "description", "unit", "color"):
+        if key in payload and payload[key] is not None:
+            v = str(payload[key])
+            if key == "name" and not v.strip():
+                raise HTTPException(400, "태그 이름은 비울 수 없습니다")
+            sets.append(f"{key}=?")
+            args.append(v)
+    if "kind" in payload and payload["kind"] is not None:
+        if payload["kind"] not in _TAG_KINDS:
+            raise HTTPException(400, f"kind 는 {', '.join(_TAG_KINDS)} 중 하나여야 합니다")
+        sets.append("kind=?"); args.append(payload["kind"])
+    for key in ("warn_low", "warn_high", "alarm_low", "alarm_high"):
+        if key in payload:
+            sets.append(f"{key}=?"); args.append(_num_or_none(payload[key]))
+    if "deadband" in payload:
+        sets.append("deadband=?"); args.append(float(payload["deadband"] or 0))
+    if "precision" in payload:
+        sets.append("precision=?")
+        args.append(int(payload["precision"]) if payload["precision"] is not None else None)
+    if "group_id" in payload:
+        gid = payload["group_id"]
+        if gid is not None:
+            if not await row_exists(db, "tag_groups", int(gid)):
+                raise HTTPException(404, f"그룹 {gid} 없음")
+            gid = int(gid)
+        sets.append("group_id=?"); args.append(gid)
+    if "enabled" in payload:
+        sets.append("enabled=?"); args.append(1 if as_bool(payload["enabled"]) else 0)
+    if "source" in payload:
+        src = str(payload["source"])
+        if src not in ("point", "manual", "expression"):
+            raise HTTPException(400, "source 는 point | manual | expression 중 하나여야 합니다")
+        sets.append("source=?"); args.append(src)
+    # 수식 유효성 검증 + expression 컬럼 일관 처리 (단일 지점)
+    if "expression" in payload or "source" in payload or "point_id" in payload:
+        cur_row = await (await db.execute("SELECT name, source, expression FROM tags WHERE id=?", (tag_id,))).fetchone()
+        eff_name = str(payload.get("name") or (cur_row[0] if cur_row else "")).strip()
+        eff_source = str(payload.get("source", cur_row[1] if cur_row else "point"))
+        if "expression" in payload:
+            _e = payload["expression"]
+            eff_expr = None if _e is None else str(_e).strip()
+        else:
+            eff_expr = cur_row[2] if cur_row else None
+        if "point_id" in payload:
+            eff_source = "point"
+        if eff_source == "expression":
+            if not eff_expr:
+                raise HTTPException(400, "수식(expression)이 비어 있습니다")
+            err = tags_mod.validate_expression(state.STATE.get("tags", []), eff_name, eff_expr)
+            if err:
+                raise HTTPException(400, f"수식 오류: {err}")
+            sets.append("expression=?"); args.append(eff_expr)
+        else:
+            # 표현식 소스를 벗어나면 수식을 지운다
+            sets.append("expression=?"); args.append(None)
+    if "point_id" in payload:
+        binding = await _resolve_point_binding(db, {"point_id": payload["point_id"]})
+        sets.append("point_id=?"); args.append(binding["point_id"])
+        sets.append("device_id=?"); args.append(binding["device_id"])
+        sets.append("device_slave=?"); args.append(binding["device_slave"])
+        sets.append("point_name=?"); args.append(binding["point_name"])
+        sets.append("source=?"); args.append("point")
+
+    if not sets:
+        raise HTTPException(400, "수정할 필드가 없습니다")
+    args.append(tag_id)
+    try:
+        await db.execute(f"UPDATE tags SET {', '.join(sets)}, updated_at=datetime('now') WHERE id=?", args)
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        raise HTTPException(409, "태그 이름이 중복됩니다")
+    await state.refresh_cache()
+    tag = next((t for t in state.STATE["tags"] if t["id"] == tag_id), None)
+    return tags_mod.tag_public(tag, state.STATE) if tag else {"ok": True}
+
+
+@router.delete("/api/tags/{tag_id}")
+async def delete_tag(tag_id: int):
+    db = state.STATE["db"]
+    row = await (await db.execute("SELECT name FROM tags WHERE id=?", (tag_id,))).fetchone()
+    if not row:
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+    dependents = tags_mod.find_expression_dependents(state.STATE.get("tags", []), row[0])
+    if dependents:
+        raise HTTPException(
+            409,
+            f"'{row[0]}' 을(를) 참조하는 표현식 태그가 있습니다: {', '.join(dependents)}. "
+            "해당 태그를 먼저 삭제/수정하세요.",
+        )
+    cur = await db.execute("DELETE FROM tags WHERE id=?", (tag_id,))
+    if cur.rowcount == 0:
+        await db.rollback()
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+    await db.commit()
+    await state.refresh_cache()
+    return {"ok": True}
+
+
+@router.post("/api/tags/{tag_id}/value")
+async def set_tag_value(tag_id: int, payload: dict):
+    if "value" not in payload:
+        raise HTTPException(400, "value 가 필요합니다")
+    try:
+        value = float(payload["value"])
+    except (TypeError, ValueError):
+        raise HTTPException(400, "value 는 숫자여야 합니다")
+    tag = next((t for t in state.STATE.get("tags", []) if t["id"] == tag_id), None)
+    if tag is None:
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+    if tag["source"] != "manual":
+        raise HTTPException(400, "source=manual 태그만 값을 직접 설정할 수 있습니다")
+    st = await tags_mod.record_manual_value(state.STATE["db"], state.STATE, tag_id, value)
+    return {"ok": True, **st}
+
+
+@router.get("/api/tags/{tag_id}/history")
+async def tag_history(tag_id: int, limit: int = 1000, from_: float | None = None,
+                      to: float | None = None, minutes: int | None = None):
+    """태그 값 시계열 (프론트 트렌드 차트용).
+
+    - ``limit``   : 최대 반환 건수 (기본 1000, 최대 5000)
+    - ``from``    : 시작 epoch(초). 미지정 시 ``minutes`` 로부터 역산
+    - ``to``      : 종료 epoch(초)
+    - ``minutes`` : ``from`` 이 없을 때 쓰는 상대 창 (분 단위, 하위 호환)
+    """
+    if not await row_exists(state.STATE["db"], "tags", tag_id):
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+    limit = max(1, min(int(limit), 5000))
+    db = state.STATE["db"]
+
+    # 시간 경계 — 저장 포맷(공백 구분)과 같은 레이아웃으로 변환해
+    # SQLite 문자열 비교가 사전순 = 시간순이 되게 한다.
+    if from_ is not None:
+        start_ts = tags_mod.ts_from_epoch(from_)
+    elif minutes is not None:
+        minutes = max(1, min(int(minutes), 60 * 24 * 31))
+        start_ts = tags_mod.ts_from_epoch(time.time() - minutes * 60)
+    else:
+        start_ts = None
+    end_ts = tags_mod.ts_from_epoch(to) if to is not None else None
+
+    sql = "SELECT ts, value, quality FROM tag_values WHERE tag_id=?"
+    args: list = [tag_id]
+    if start_ts is not None:
+        sql += " AND ts >= ?"
+        args.append(start_ts)
+    if end_ts is not None:
+        sql += " AND ts <= ?"
+        args.append(end_ts)
+    sql += " ORDER BY ts ASC LIMIT ?"
+    args.append(limit)
+
+    rows = await (await db.execute(sql, args)).fetchall()
+    return {"tag_id": tag_id,
+            "points": [{"ts": r[0], "value": r[1], "quality": r[2]} for r in rows]}
+
+
+@router.get("/api/tags/{tag_id}/stats")
+async def tag_stats(tag_id: int, window: str = "3600s"):
+    """태그 값 통계 — min/max/avg/count.
+
+    ``?window=300s|3600s|86400s`` (숫자 초 단위도 허용).
+    """
+    db = state.STATE["db"]
+    if not await row_exists(db, "tags", tag_id):
+        raise HTTPException(404, f"태그 {tag_id} 없음")
+    seconds = _parse_window_seconds(window)
+    row = await (await db.execute(
+        "SELECT COUNT(*), MIN(value), MAX(value), AVG(value)"
+        "  FROM tag_values WHERE tag_id=? AND ts >= datetime('now', 'localtime', ?)",
+        (tag_id, f"-{seconds} seconds"),
+    )).fetchone()
+    st = state.STATE.get("tag_state", {}).get(tag_id) or {}
+    return {
+        "tag_id": tag_id,
+        "window": seconds,
+        "count": row[0] or 0,
+        "min": row[1],
+        "max": row[2],
+        "avg": row[3],
+        "last": st.get("value"),
+        "alarm": st.get("alarm", "normal"),
+    }
+
+
 
 
 # ---------- WebSocket ----------

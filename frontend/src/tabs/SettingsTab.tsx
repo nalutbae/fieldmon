@@ -6,6 +6,7 @@ import { Chip, TabHeader } from '../components/TabHeader'
 import { SerialConfigPanel } from '../components/settings/SerialConfigPanel'
 import { SimulatorPanel } from '../components/settings/SimulatorPanel'
 import { DbPanel } from '../components/settings/DbPanel'
+import { DatasetPanel } from '../components/settings/DatasetPanel'
 
 /**
  * Tab 5 — Communication & DB Settings.
@@ -69,6 +70,14 @@ export function SettingsTab() {
           <SimulatorPanel />
           <DbPanel />
         </div>
+      </div>
+
+      {/* 데이터셋 프로파일 — 좌우 분할 아래 전체 너비.
+          카드 4장이 한 줄로 접히면 높이가 낮지만, 좁은 화면에서는 2열로 접혀
+          높이가 커진다. 그래서 상한(45%)을 두고 내부 스크롤로 absorbing 한다 —
+          위쪽 그리드(시리얼 설정 폼)가 찌그러지지 않게. */}
+      <div className="flex min-h-0 max-h-[45%] shrink-0 flex-col overflow-hidden">
+        <DatasetPanel />
       </div>
     </div>
   )
