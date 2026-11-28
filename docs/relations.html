@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6. 관계 빌더 — FieldMon 사용설명서</title>
+<meta name="description" content="포인트 사이의 조건 관계를 정의하고 활성 상태를 확인하는 방법">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html" class="active" aria-current="page">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="6-관계-빌더">6. 관계 빌더</h1>
+<p><strong>Relations</strong> 화면에서는 "<strong>A 기기의 값이 기준을 넘으면 B 기기가 반응한다</strong>" 같은 설비 간 연관 관계를 정의합니다.
+조건이 성립한 관계는 <em>활성</em> 으로 표시되고, <a href="twin.html">3D 디지털 트윈</a>에서 두 기기 사이에 빛나는 흐름선으로 나타납니다.</p>
+<figure><img alt="관계 빌더" src="assets/img/relations.png" loading="lazy"><figcaption>관계마다 소스 → 조건 → 대상이 한 줄로 표시됩니다.</figcaption></figure>
+<h2 id="화면-읽기">화면 읽기</h2>
+<ul>
+<li>맨 위에 전체 관계 수와 <strong>활성</strong> 관계 수가 표시됩니다.</li>
+<li><strong>범례</strong> — 초록 테두리: 활성 · 소스 정상, 빨간 테두리: 활성 · 소스 경보, 테두리 없음: 대기(조건 불성립)</li>
+<li>관계 카드마다:<ul>
+<li><code>ACTIVE</code> 배지(활성일 때), 관계 번호, 설명</li>
+<li><strong>소스 칩</strong> — <code>기기 · 포인트</code> 와 현재값</li>
+<li><strong>조건</strong> — 연산자와 임계값 (예: <code>&gt; 75 →</code>)</li>
+<li><strong>대상 칩</strong> — <code>기기 · 포인트</code> 와 현재값</li>
+<li>오른쪽 색 막대(관계 색), ✎ 수정 · 🗑 삭제</li>
+</ul>
+</li>
+</ul>
+<p>활성 여부는 서버가 0.3초마다 계산해 보내 줍니다. 브라우저를 여러 개 열어도 모두 같은 결과를 봅니다.</p>
+<h2 id="관계-추가-수정">관계 추가 · 수정</h2>
+<p><strong>+ 관계 추가</strong> 또는 카드의 ✎ 를 누릅니다.</p>
+<figure><img alt="관계 수정 창" class="narrow" src="assets/img/relation-form.png" loading="lazy"><figcaption>소스 · 조건 · 대상을 고르면 아래에 조건 요약이 만들어집니다.</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>소스 — 기기 / 포인트</strong></td>
+<td>조건을 검사할 값</td>
+</tr>
+<tr>
+<td><strong>조건 — 연산자</strong></td>
+<td><code>&gt;</code> <code>&lt;</code> <code>&gt;=</code> <code>&lt;=</code> <code>==</code> <code>!=</code></td>
+</tr>
+<tr>
+<td><strong>조건 — 임계값</strong></td>
+<td>비교할 기준값 (포인트의 공학 단위 기준)</td>
+</tr>
+<tr>
+<td><strong>대상 — 기기 / 포인트</strong></td>
+<td>조건이 성립할 때 반응하는 값</td>
+</tr>
+<tr>
+<td><strong>설명</strong></td>
+<td>관계의 뜻. 예: <code>펌프 과열 시 냉각팬 가동</code></td>
+</tr>
+<tr>
+<td><strong>색상</strong></td>
+<td>카드와 3D 흐름선 색</td>
+</tr>
+</tbody>
+</table></div>
+<p>창 아래 <strong>조건 요약</strong> 에서 <code>사출성형 펌프 A · 베어링 온도 &gt; 75 → 냉각팬 1호기 · 팬 RPM</code> 처럼 저장될 내용을 확인할 수 있습니다.</p>
+<h2 id="활성-판정-규칙">활성 판정 규칙</h2>
+<ul>
+<li>소스 포인트의 현재값이 조건을 만족하면 <strong>활성</strong> 이 됩니다.</li>
+<li><strong>깜빡임 방지(히스테리시스)</strong> — 한 번 활성이 된 관계는 값이 임계값에서 조금 더 물러나야 꺼집니다.
+  물러나야 하는 폭은 임계값의 3%(최소 0.5)입니다. 예: <code>&gt; 75</code> 관계는 75 를 넘으면 켜지고, 72.75 이하로 내려가야 꺼집니다.
+  <code>==</code> 조건은 켜진 뒤 임계값 ±폭 안에 있는 동안 유지됩니다.</li>
+<li>소스 기기가 오프라인이 되면 오래된 값으로 관계를 붙들지 않고 즉시 대기로 돌아갑니다.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">관계는 감시·표시용입니다</p>
+<p>관계는 실제 장비에 명령을 보내지 않습니다. 시뮬레이터 모드에서만 대상 값이 올라가도록 흉내를 내어(약 1.35배, 알람 상한 이내)
+관계의 효과를 보여 줍니다. 조건에 따라 무언가를 실행하려면 <a href="alarms.html">알람 액션</a>을 쓰세요.</p>
+</div>
+<h2 id="삭제">삭제</h2>
+<p>카드의 🗑 를 누르고 확인합니다. 관계를 지워도 기기·포인트·태그에는 영향이 없습니다.
+반대로 관계가 쓰는 <strong>포인트나 기기를 지우면 관계도 함께 지워집니다.</strong></p>
+<div class="admonition tip">
+<p class="admonition-title">포인트가 없다는 안내가 보이면</p>
+<p>관계는 포인트끼리 잇는 것이므로, 먼저 <a href="devices.html">기기·데이터 매퍼</a>에서 기기와 포인트를 등록해야 합니다.</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="devices.html"><small>이전</small>5. 기기·데이터 매퍼</a><a class="next" href="tags.html"><small>다음</small>7. 태그</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#화면-읽기">화면 읽기</a></li><li><a href="#관계-추가-수정">관계 추가 · 수정</a></li><li><a href="#활성-판정-규칙">활성 판정 규칙</a></li><li><a href="#삭제">삭제</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

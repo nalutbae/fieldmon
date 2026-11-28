@@ -20,6 +20,7 @@ import {
   updateAlarmRule,
 } from '../alarmsApi'
 import { getTags } from '../tagsApi'
+import { formatNumber } from '../lib/relations'
 import { Modal } from '../components/Modal'
 import { Field, FormActions, FormHint, inputCls } from '../components/Form'
 
@@ -292,7 +293,7 @@ export function AlarmActionsTab() {
                     <td className="px-3 py-1.5">
                       <span className="flex items-center gap-1">{alarmBadge(e.from_alarm)} → {alarmBadge(e.to_alarm)}</span>
                     </td>
-                    <td className="px-3 py-1.5 text-slate-400">{e.value ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-slate-400">{e.value == null ? '—' : formatNumber(e.value)}</td>
                   </tr>
                 ))}
               </tbody>

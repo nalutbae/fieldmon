@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. FieldMon 소개 — FieldMon 사용설명서</title>
+<meta name="description" content="FieldMon 이 하는 일, 주요 기능, 시스템 구성과 화면 구성">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html" class="active" aria-current="page">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="1-fieldmon-소개">1. FieldMon 소개</h1>
+<p>FieldMon 은 공장·수처리장·빌딩 같은 현장의 설비를 <strong>필드버스(RS-485/RS-232)나 이더넷(Modbus TCP)</strong> 으로 읽어,
+웹 브라우저 한 화면에서 감시하고 관리하는 모니터링 프레임워크입니다. 별도 프로그램 설치 없이 브라우저로 접속해 씁니다.</p>
+<h2 id="무엇을-할-수-있나요">무엇을 할 수 있나요?</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>하고 싶은 일</th>
+<th>FieldMon 기능</th>
+<th>화면</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>설비 값을 실시간으로 보기</td>
+<td>기기 카드 · 미니 게이지 · 경보 강조 · 수신 프레임 콘솔</td>
+<td><a href="monitor.html">라이브 모니터</a></td>
+</tr>
+<tr>
+<td>새 설비를 등록하고 값 위치를 정의하기</td>
+<td>기기 · 데이터 포인트 정의, 바이트 테스터</td>
+<td><a href="devices.html">기기·데이터 매퍼</a></td>
+</tr>
+<tr>
+<td>"A 가 기준을 넘으면 B 가 반응한다" 같은 연관 관계 표시</td>
+<td>데이터 관계 (조건 · 임계값 · 색상)</td>
+<td><a href="relations.html">관계 빌더</a></td>
+</tr>
+<tr>
+<td>값에 이름을 붙여 경고/경보를 관리하고 추세 보기</td>
+<td>SCADA 태그 · 수식(파생) 태그 · 트렌드 · 통계</td>
+<td><a href="tags.html">태그</a></td>
+</tr>
+<tr>
+<td>경보가 나면 외부 시스템에 알리거나 인터락 걸기</td>
+<td>알람 규칙 · 웹훅 · 태그 쓰기 · 이력</td>
+<td><a href="alarms.html">알람 액션</a></td>
+</tr>
+<tr>
+<td>설비 배치를 3D 로 보며 상태 파악</td>
+<td>3D 디지털 트윈 · 데이터 흐름 표시</td>
+<td><a href="twin.html">3D 디지털 트윈</a></td>
+</tr>
+<tr>
+<td>통신 방식 선택, DB 백업·초기화</td>
+<td>프로토콜 · 시리얼/TCP 설정 · 시뮬레이터 · 데이터셋</td>
+<td><a href="settings.html">통신 설정·DB 관리</a></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="특징">특징</h3>
+<ul>
+<li><strong>장비 없이 바로 체험</strong> — 내장 시뮬레이터가 공장 설비 10대의 값을 만들어 냅니다. 설치 직후부터 모든 화면을 써 볼 수 있습니다.</li>
+<li><strong>세 가지 통신 방식</strong> — 기기가 스스로 보내는 프레임을 듣는 <em>FieldMon 프레임</em>, 일반 PLC·계측기를 읽는 <em>Modbus RTU</em> 와 <em>Modbus TCP</em> 를 설정 하나로 바꿉니다.</li>
+<li><strong>값 해석을 화면에서 정의</strong> — 바이트 위치 · 데이터 타입 · 바이트 순서 · 비트 · 스케일을 지정하면 원시 데이터가 공학 단위 값이 됩니다. 프로그램을 고칠 필요가 없습니다.</li>
+<li><strong>데이터 품질 표시</strong> — 기기가 응답하지 않으면 마지막 값을 <em>갱신 중단</em> 으로 표시해, 오래된 값을 정상 값으로 착각하지 않게 합니다.</li>
+<li><strong>현장 친화적</strong> — 인터넷 없이 동작하고, 데이터는 서버 PC 의 파일 하나(SQLite)에 저장됩니다. 백업도 파일 하나입니다.</li>
+</ul>
+<h2 id="시스템-구성">시스템 구성</h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FieldMon 시스템 구성: 현장 장비가 I/O 드라이버를 거쳐 수신 파이프라인으로 들어가고, DB 와 API 를 통해 브라우저·Grafana·외부 시스템으로 이어진다">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="111" y="38" text-anchor="middle" class="d-title">현장 장비</text>
+  <rect x="16" y="60" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="90" text-anchor="middle" class="d-text">RS-485 기기</text>
+  <text x="111" y="112" text-anchor="middle" class="d-muted">FieldMon 프레임을 스스로 송신</text>
+  <rect x="16" y="170" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="200" text-anchor="middle" class="d-text">Modbus RTU 기기</text>
+  <text x="111" y="222" text-anchor="middle" class="d-muted">RS-485 · RS-232</text>
+  <rect x="16" y="280" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="310" text-anchor="middle" class="d-text">Modbus TCP 장비</text>
+  <text x="111" y="332" text-anchor="middle" class="d-muted">PLC · 게이트웨이 (포트 502)</text>
+  <rect x="248" y="18" width="404" height="402" rx="16" class="d-box"/>
+  <text x="450" y="46" text-anchor="middle" class="d-title">FieldMon 서버</text>
+  <rect x="268" y="66" width="172" height="118" rx="10" class="d-accent"/>
+  <text x="354" y="92" text-anchor="middle" class="d-title">I/O 드라이버</text>
+  <text x="354" y="118" text-anchor="middle" class="d-mono">fieldmon  수동 수신</text>
+  <text x="354" y="140" text-anchor="middle" class="d-mono">modbus_rtu  폴링</text>
+  <text x="354" y="162" text-anchor="middle" class="d-mono">modbus_tcp  폴링</text>
+  <rect x="268" y="200" width="172" height="60" rx="10" class="d-box" stroke-dasharray="5 4"/>
+  <text x="354" y="226" text-anchor="middle" class="d-text">내장 시뮬레이터</text>
+  <text x="354" y="246" text-anchor="middle" class="d-muted">장비 없이 시연·교육</text>
+  <rect x="468" y="66" width="164" height="194" rx="10" class="d-accent"/>
+  <text x="550" y="92" text-anchor="middle" class="d-title">수신 파이프라인</text>
+  <text x="486" y="122" class="d-text">① 프레임 검증</text>
+  <text x="486" y="148" class="d-text">② 포인트 디코딩</text>
+  <text x="486" y="174" class="d-text">③ 알람 판정</text>
+  <text x="486" y="200" class="d-text">④ 관계 평가</text>
+  <text x="486" y="226" class="d-text">⑤ 태그 · 알람 액션</text>
+  <rect x="268" y="292" width="172" height="108" rx="10" class="d-box"/>
+  <text x="354" y="320" text-anchor="middle" class="d-title">SQLite DB</text>
+  <text x="354" y="346" text-anchor="middle" class="d-muted">통신 설정 · 기기 · 포인트</text>
+  <text x="354" y="368" text-anchor="middle" class="d-muted">수신 로그 · 태그 이력</text>
+  <rect x="468" y="292" width="164" height="108" rx="10" class="d-box"/>
+  <text x="550" y="320" text-anchor="middle" class="d-title">REST · WebSocket</text>
+  <text x="550" y="346" text-anchor="middle" class="d-muted">화면 갱신 0.3초</text>
+  <text x="550" y="368" text-anchor="middle" class="d-mono">/metrics · 웹훅</text>
+  <path d="M206 95 L266 110" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M206 205 L266 132" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M206 315 L266 156" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M440 125 L466 125" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M440 230 L466 230" class="d-line" marker-end="url(#ah)"/>
+  <path d="M500 260 V276 H354 V290" class="d-line" marker-end="url(#ah)"/>
+  <path d="M590 260 V290" class="d-line" marker-end="url(#ah)"/>
+  <text x="787" y="38" text-anchor="middle" class="d-title">사용자 · 연동</text>
+  <rect x="692" y="60" width="192" height="92" rx="10" class="d-accent"/>
+  <text x="788" y="88" text-anchor="middle" class="d-title">웹 브라우저</text>
+  <text x="788" y="112" text-anchor="middle" class="d-muted">모니터 · 매퍼 · 관계 · 태그</text>
+  <text x="788" y="132" text-anchor="middle" class="d-muted">알람 액션 · 3D 트윈 · 설정</text>
+  <rect x="692" y="182" width="192" height="70" rx="10" class="d-box"/>
+  <text x="788" y="212" text-anchor="middle" class="d-text">Grafana</text>
+  <text x="788" y="234" text-anchor="middle" class="d-muted">Prometheus · Loki 관측성</text>
+  <rect x="692" y="282" width="192" height="70" rx="10" class="d-box"/>
+  <text x="788" y="312" text-anchor="middle" class="d-text">외부 시스템</text>
+  <text x="788" y="334" text-anchor="middle" class="d-muted">알람 웹훅 (HTTP POST)</text>
+  <path d="M632 318 C 662 318, 662 106, 690 106" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M632 348 C 664 348, 664 217, 690 217" class="d-line" marker-end="url(#ah)"/>
+  <path d="M632 378 C 666 378, 666 317, 690 317" class="d-line" marker-end="url(#ah)"/>
+</svg>
+</figure>
+
+<ol>
+<li><strong>현장 장비</strong> 가 값을 보내거나(FieldMon 프레임), FieldMon 이 장비를 주기적으로 읽습니다(Modbus 폴링).</li>
+<li><strong>I/O 드라이버</strong> 가 통신을 맡고, 받은 데이터를 <strong>수신 파이프라인</strong> 으로 넘깁니다. 어떤 통신 방식이든 이후 처리는 같습니다.</li>
+<li>파이프라인이 값을 해석하고 경보·관계·태그·알람 액션을 처리한 뒤 <strong>DB</strong> 에 기록합니다.</li>
+<li><strong>웹 브라우저</strong> 는 0.3초마다 최신 상태를 받아 화면을 갱신합니다. Grafana 같은 관측성 도구와 외부 시스템(웹훅)도 연동됩니다.</li>
+</ol>
+<h2 id="화면-구성">화면 구성</h2>
+<figure><img alt="화면 구성" src="assets/img/devices.png" loading="lazy"><figcaption>왼쪽 사이드바에서 화면을 고르고, 오른쪽 넓은 영역에서 작업합니다.</figcaption></figure>
+<p>왼쪽 사이드바의 7개 메뉴로 화면을 바꿉니다. 사이드바 맨 아래에는 서버 연결 상태(<code>Telemetry 연결됨</code>)와 온라인 기기 수가 늘 표시됩니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>메뉴</th>
+<th>화면</th>
+<th>하는 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Live Monitor</strong></td>
+<td>라이브 모니터</td>
+<td>기기 카드, 상태 바, Raw Hex 콘솔 — 실시간 감시</td>
+</tr>
+<tr>
+<td><strong>Devices</strong></td>
+<td>기기·데이터 매퍼</td>
+<td>기기와 데이터 포인트 등록·수정, 바이트 테스터</td>
+</tr>
+<tr>
+<td><strong>Relations</strong></td>
+<td>관계 빌더</td>
+<td>포인트 간 조건 관계 정의, 활성 상태 확인</td>
+</tr>
+<tr>
+<td><strong>Tags</strong></td>
+<td>태그</td>
+<td>SCADA 태그 관리, 현재값·통계·트렌드</td>
+</tr>
+<tr>
+<td><strong>알람 액션</strong></td>
+<td>알람 액션</td>
+<td>경보 전이 시 웹훅 호출·태그 쓰기 규칙, 알람/액션 이력</td>
+</tr>
+<tr>
+<td><strong>Digital Twin</strong></td>
+<td>3D 디지털 트윈</td>
+<td>3D 설비 배치와 상태, 데이터 흐름</td>
+</tr>
+<tr>
+<td><strong>Settings</strong></td>
+<td>통신 설정·DB 관리</td>
+<td>프로토콜·포트, 시뮬레이터, DB 백업·초기화, 데이터셋</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="꼭-알아-둘-용어">꼭 알아 둘 용어</h2>
+<dl>
+<dt><strong>기기 (Device)</strong></dt>
+<dd>통신으로 연결된 설비 한 대. <em>슬레이브 주소</em> (1~247) 로 구분합니다.</dd>
+<dt><strong>데이터 포인트 (Point)</strong></dt>
+<dd>기기가 보내는 데이터 안의 값 하나. "몇 번째 바이트부터, 어떤 타입으로, 어떤 배율로" 읽을지를 정의합니다.</dd>
+<dt><strong>페이로드 (Payload)</strong></dt>
+<dd>통신 프레임에서 헤더와 오류 검사(CRC)를 뺀 순수 데이터 영역. 포인트의 <em>시작 바이트</em> 는 페이로드 기준 위치입니다.</dd>
+<dt><strong>태그 (Tag)</strong></dt>
+<dd>사람이 관리하기 쉽게 이름을 붙인 값. 포인트에 연결하거나, 사람이 직접 입력하거나, 다른 태그로 계산할 수 있습니다.</dd>
+<dt><strong>경고 / 경보</strong></dt>
+<dd>태그 값이 경고 범위(<code>warning</code>) 또는 경보 범위(<code>alarm</code>)에 들어간 상태. 경보는 더 심각한 단계입니다.</dd>
+<dt><strong>시뮬레이터</strong></dt>
+<dd>실제 장비 대신 가상의 값을 만들어 내는 기능. 시연·교육·설정 연습에 씁니다.</dd>
+</dl>
+<p>더 많은 용어는 <a href="appendix.html#용어집">부록의 용어집</a>에 있습니다.</p>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="index.html"><small>이전</small>홈</a><a class="next" href="install.html"><small>다음</small>2. 설치와 실행</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#무엇을-할-수-있나요">무엇을 할 수 있나요?</a><ul><li><a href="#특징">특징</a></li></ul></li><li><a href="#시스템-구성">시스템 구성</a></li><li><a href="#화면-구성">화면 구성</a></li><li><a href="#꼭-알아-둘-용어">꼭 알아 둘 용어</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

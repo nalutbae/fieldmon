@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, AlertTriangle, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, AlertTriangle, Check, Pencil, RefreshCw, Send, Trash2 } from 'lucide-react'
 import type { TagHistoryPoint, TagLive, TagRecord, TagStats } from '../../types'
-import { getTagHistory, getTagStats } from '../../tagsApi'
+import { getTagHistory, getTagStats, setManualTagValue } from '../../tagsApi'
 import { ALARM_LABEL, ALARM_TONE, QUALITY_LABEL, QUALITY_TONE, describeSource, describeThresholds, formatTagValue } from '../../lib/tags'
 import { TrendChart } from './TrendChart'
 
@@ -133,6 +133,8 @@ export function TagDetail({
         </div>
       ) : null}
 
+      {tag.source === 'manual' ? <ManualValueForm key={tag.id} tag={tag} /> : null}
+
       {/* 대형 현재값 */}
       <div className="fm-panel flex flex-wrap items-end justify-between gap-4 px-4 py-3">
         <div>
@@ -197,5 +199,76 @@ export function TagDetail({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * 수동 입력 태그의 "값 설정" — 사람이 넣는 값(설정값·인터락·검침값 등).
+ * 저장하면 이력에 남고, 알람 판정과 이 태그를 참조하는 파생 태그가 즉시 갱신된다.
+ */
+function ManualValueForm({ tag }: { tag: TagRecord }) {
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+
+  const submit = async () => {
+    const value = Number(draft)
+    if (draft.trim() === '' || !Number.isFinite(value)) {
+      setError('숫자를 입력하세요')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await setManualTagValue(tag.id, value)
+      setSavedAt(new Date().toLocaleTimeString('ko-KR'))
+      setDraft('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="fm-panel flex flex-wrap items-center gap-2 px-3 py-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <span className="fm-label">값 설정</span>
+      <input
+        type="number"
+        step="any"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          setSavedAt(null)
+        }}
+        placeholder={tag.kind === 'digital' ? '0 또는 1' : '새 값'}
+        aria-label="수동 태그 값"
+        className="w-32 rounded border border-fm-line bg-fm-panel-2 px-2 py-1 font-mono text-[12px] text-slate-200 placeholder:text-slate-600 focus:border-cyan-600 focus:outline-none"
+      />
+      {tag.unit ? <span className="text-[11px] text-slate-500">{tag.unit}</span> : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="flex items-center gap-1 rounded bg-cyan-600/80 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-cyan-500 disabled:opacity-50"
+      >
+        <Send size={11} /> {busy ? '적용 중…' : '적용'}
+      </button>
+      {savedAt ? (
+        <span className="flex items-center gap-1 text-[10px] text-emerald-300">
+          <Check size={11} /> {savedAt} 적용됨
+        </span>
+      ) : null}
+      {error ? <span className="text-[10px] text-red-300">{error}</span> : null}
+      <span className="w-full text-[10px] text-slate-600">
+        수동 입력 태그 — 값은 이력에 남고, 알람 판정과 이 태그를 참조하는 파생 태그가 바로 갱신됩니다.
+      </span>
+    </form>
   )
 }

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9. 3D 디지털 트윈 — FieldMon 사용설명서</title>
+<meta name="description" content="3D 설비 배치도에서 기기 상태와 데이터 흐름을 보는 방법">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html" class="active" aria-current="page">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="9-3d-디지털-트윈">9. 3D 디지털 트윈</h1>
+<p><strong>Digital Twin</strong> 화면은 기기를 3D 공간에 배치해 상태를 색으로, 활성 관계를 빛나는 흐름선으로 보여 줍니다.
+현장 배치와 비슷하게 좌표를 잡아 두면 "어느 구역에 문제가 있는지" 를 한눈에 파악할 수 있습니다.</p>
+<figure><img alt="3D 디지털 트윈" src="assets/img/twin.png" loading="lazy"><figcaption>상자 색이 기기 상태, 기기 사이의 빛나는 선이 활성 관계입니다.</figcaption></figure>
+<h2 id="조작">조작</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>동작</th>
+<th>마우스</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>회전</td>
+<td>왼쪽 버튼 드래그</td>
+</tr>
+<tr>
+<td>확대 · 축소</td>
+<td>휠</td>
+</tr>
+<tr>
+<td>이동 (팬)</td>
+<td>오른쪽 버튼 드래그</td>
+</tr>
+<tr>
+<td>기기 선택</td>
+<td>상자 클릭 (빈 곳 클릭 = 선택 해제)</td>
+</tr>
+</tbody>
+</table></div>
+<p>맨 위 도구 모음:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>버튼</th>
+<th>기능</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>온라인 · 알람 · 활성 관계</strong></td>
+<td>현재 집계 (<code>10/10</code>, 경보 기기 수, 활성 관계 수)</td>
+</tr>
+<tr>
+<td><strong>회전</strong></td>
+<td>장면을 천천히 자동 회전 — 관제실 대형 화면에 띄워 둘 때</td>
+</tr>
+<tr>
+<td><strong>Bloom</strong></td>
+<td>빛 번짐 효과. 그래픽 성능이 낮은 PC 에서는 끄면 부드러워집니다</td>
+</tr>
+<tr>
+<td><strong>시점</strong></td>
+<td>카메라를 처음 시점으로 되돌립니다</td>
+</tr>
+</tbody>
+</table></div>
+<p>왼쪽 아래에는 초당 화면 수(FPS) 등 그래픽 성능 정보가 표시됩니다.</p>
+<h2 id="색이-뜻하는-것">색이 뜻하는 것</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>색</th>
+<th>상태</th>
+<th>조건</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>초록</td>
+<td>정상</td>
+<td>경보 포인트 없음</td>
+</tr>
+<tr>
+<td>주황</td>
+<td>경계</td>
+<td>경보 포인트 1개</td>
+</tr>
+<tr>
+<td>빨강 (맥동)</td>
+<td>경보</td>
+<td>경보 포인트 2개 이상, <strong>또는 활성 관계에 포함된 기기</strong></td>
+</tr>
+<tr>
+<td>회색</td>
+<td>오프라인</td>
+<td>최근 데이터 없음 (기본 8초)</td>
+</tr>
+</tbody>
+</table></div>
+<p>여기서 경보는 <a href="devices.html#포인트-추가-수정">데이터 포인트</a>의 알람 하한/상한 기준입니다.</p>
+<h2 id="선택-기기-패널">선택 기기 패널</h2>
+<p>기기를 누르면 오른쪽 <strong>선택 기기</strong> 패널에 다음이 나타납니다.</p>
+<ul>
+<li>이름 · 상태 배지(<code>NORMAL</code> · <code>WARN</code> · <code>CRITICAL</code> · <code>OFFLINE</code>) · 설명</li>
+<li>슬레이브 주소 · 3D 좌표 · 온라인 여부</li>
+<li>포인트별 현재값과 알람 범위 안에서의 위치 막대 (범위를 설정하지 않은 포인트는 <code>임계값 없음</code>)</li>
+<li>활성 관계에 포함된 기기면 그 사실을 알려 주는 안내</li>
+</ul>
+<p><strong>선택 해제</strong> 로 패널을 비웁니다. 선택은 라이브 모니터·기기 매퍼와 공유됩니다.</p>
+<h2 id="활성-데이터-흐름">활성 데이터 흐름</h2>
+<p>오른쪽 아래 <strong>활성 데이터 흐름</strong> 목록은 지금 조건이 성립한 <a href="relations.html">관계</a>입니다. 3D 장면에서는 소스 기기에서 대상 기기로
+관계 색의 흐름선과 이동하는 입자가 그려집니다. 관계가 없으면 "시뮬레이터 임계값을 넘으면 흐름선이 나타납니다" 라는 안내가 보입니다.</p>
+<h2 id="배치-바꾸기">배치 바꾸기</h2>
+<p>기기의 위치는 <a href="devices.html#기기-추가-수정">기기 수정 창</a>의 <strong>3D 좌표</strong> 로 정합니다.</p>
+<ul>
+<li>X · Y 가 바닥 평면 좌표, Z 가 높이입니다. 예제 데이터는 4 간격 격자(0, 4, 8, 12)에 배치되어 있습니다.</li>
+<li>공장 평면도를 격자로 나눠 실제 위치와 비슷하게 잡으면 현장 운전원이 직관적으로 알아봅니다.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">처음 열 때 잠시 걸릴 수 있습니다</p>
+<p>3D 화면 프로그램은 이 화면을 처음 열 때 불러옵니다. 브라우저가 WebGL 을 지원해야 하며,
+원격 데스크톱이나 가상 머신처럼 그래픽 가속이 없는 환경에서는 느릴 수 있습니다 — <strong>Bloom</strong> 을 끄세요.</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="alarms.html"><small>이전</small>8. 알람 액션</a><a class="next" href="settings.html"><small>다음</small>10. 통신 설정·DB 관리</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#조작">조작</a></li><li><a href="#색이-뜻하는-것">색이 뜻하는 것</a></li><li><a href="#선택-기기-패널">선택 기기 패널</a></li><li><a href="#활성-데이터-흐름">활성 데이터 흐름</a></li><li><a href="#배치-바꾸기">배치 바꾸기</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. 빠른 시작 — 10분 따라하기 — FieldMon 사용설명서</title>
+<meta name="description" content="시뮬레이터로 기기 등록, 포인트 정의, 태그, 알람 규칙까지 한 번에 따라 해 보기">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html" class="active" aria-current="page">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="3-빠른-시작-10분-따라하기">3. 빠른 시작 — 10분 따라하기</h1>
+<p>시뮬레이터가 켜진 상태에서 <strong>가상의 펌프 한 대를 등록하고, 온도에 태그와 경보를 걸고, 경보가 나면 인터락 태그를 자동으로 세우는</strong>
+과정을 처음부터 끝까지 해 봅니다. 실제 장비를 연결할 때도 순서는 똑같습니다.</p>
+<div class="admonition note">
+<p class="admonition-title">시작 전 확인</p>
+<p><a href="install.html">설치</a>를 마치고 브라우저로 접속한 상태여야 합니다. 상단 상태 바의 <strong>SIMULATOR</strong> 가 <code>가동 중</code> 이어야 합니다.
+꺼져 있으면 <strong>Settings</strong> 화면의 <strong>Data Source</strong> 스위치를 켜세요.</p>
+</div>
+<h2 id="1단계-라이브-모니터-둘러보기-1분">1단계 — 라이브 모니터 둘러보기 (1분)</h2>
+<p>사이드바에서 <strong>Live Monitor</strong> 를 누릅니다.</p>
+<ul>
+<li>맨 위 <strong>상태 바</strong> — 연결 상태, 초당 패킷 수, 온라인 기기 수, 경보 수</li>
+<li>가운데 <strong>기기 카드</strong> — 기기마다 측정값과 미니 게이지. 경보 범위를 벗어난 값은 빨갛게 표시됩니다</li>
+<li>아래 <strong>Raw Hex 콘솔</strong> — 방금 받은 프레임의 원시 바이트와 해석 결과</li>
+</ul>
+<p>자세한 설명은 <a href="monitor.html">4장 라이브 모니터</a>에 있습니다.</p>
+<h2 id="2단계-기기-등록-2분">2단계 — 기기 등록 (2분)</h2>
+<ol>
+<li>사이드바에서 <strong>Devices</strong> 를 누르고, 왼쪽 <strong>기기 목록</strong> 위의 <strong>+ 기기 추가</strong> 를 누릅니다.</li>
+<li>
+<p>아래처럼 입력하고 <strong>저장</strong> 합니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>입력값</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>슬레이브 주소</td>
+<td><code>11</code></td>
+<td>기기 번호. 다른 기기와 겹치면 안 됩니다 (기존 예제는 1~10)</td>
+</tr>
+<tr>
+<td>기기 이름</td>
+<td><code>테스트 펌프</code></td>
+<td></td>
+</tr>
+<tr>
+<td>설명</td>
+<td><code>빠른 시작 실습용</code></td>
+<td></td>
+</tr>
+<tr>
+<td>3D 좌표 X / Y / Z</td>
+<td><code>12</code> / <code>8</code> / <code>0</code></td>
+<td>3D 트윈에 놓일 위치</td>
+</tr>
+</tbody>
+</table></div>
+</li>
+<li>
+<p>목록 맨 아래에 <strong>테스트 펌프 #11</strong> 이 생깁니다. 아직 포인트가 없어서 값이 들어오지 않습니다.</p>
+</li>
+</ol>
+<h2 id="3단계-데이터-포인트-정의-2분">3단계 — 데이터 포인트 정의 (2분)</h2>
+<p>기기 목록에서 <strong>테스트 펌프</strong> 를 선택하고, 오른쪽 <strong>데이터 포인트</strong> 패널의 <strong>+ 포인트 추가</strong> 를 눌러 두 개를 만듭니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>첫 번째 포인트</th>
+<th>두 번째 포인트</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>포인트 이름</td>
+<td><code>토출 온도</code></td>
+<td><code>운전 상태</code></td>
+</tr>
+<tr>
+<td>시작 바이트</td>
+<td><code>0</code></td>
+<td><code>2</code></td>
+</tr>
+<tr>
+<td>데이터 타입</td>
+<td><code>INT16 (2B)</code></td>
+<td><code>UINT16 (2B)</code></td>
+</tr>
+<tr>
+<td>비트 (bit_index)</td>
+<td>(비움)</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td>스케일</td>
+<td><code>0.1</code></td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td>단위</td>
+<td><code>℃</code></td>
+<td>(비움)</td>
+</tr>
+<tr>
+<td>알람 하한 / 상한</td>
+<td>(비움) / <code>80</code></td>
+<td>(비움) / (비움)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>바이트 길이</strong> 는 데이터 타입을 고르면 자동으로 맞춰집니다. 바이트 순서는 기본값(<code>DCBA</code>)을 그대로 둡니다.</p>
+<p>저장하고 몇 초 지나면 시뮬레이터가 이 기기도 함께 송신하기 시작합니다.</p>
+<ul>
+<li>포인트 표의 <strong>현재값</strong> 열에 값이 나타납니다 — <code>토출 온도</code> 는 20~60℃ 사이를 오르내리고, <code>운전 상태</code> 는 20초마다 0 과 1 을 오갑니다.</li>
+<li>아래 <strong>바이트 테스터</strong> 에서 이 기기의 최근 프레임을 골라 보면, 0~1번 바이트가 온도, 2~3번 바이트가 운전 상태라는 것을 눈으로 확인할 수 있습니다.</li>
+</ul>
+<div class="admonition tip">
+<p class="admonition-title">새 포인트의 시뮬레이션 값</p>
+<p>예제 데이터에 없는 포인트는 알람 범위 안에서 30초 주기로 출렁이는 값으로, 비트 포인트는 0/1 로 시뮬레이션됩니다.
+실제 장비를 연결하면 장비가 보낸 값이 그대로 표시됩니다.</p>
+</div>
+<h2 id="4단계-태그-만들기-2분">4단계 — 태그 만들기 (2분)</h2>
+<p>태그는 값에 이름을 붙여 경고·경보를 관리하는 단위입니다. <strong>Tags</strong> 화면에서 <strong>+ 태그 추가</strong> 를 누릅니다.</p>
+<p><strong>① 온도 태그</strong> — 포인트에 연결된 태그</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>입력값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>이름</td>
+<td><code>테스트 펌프 온도</code></td>
+</tr>
+<tr>
+<td>소스 유형</td>
+<td><strong>포인트 바인딩</strong> → 기기 <code>테스트 펌프</code>, 포인트 <code>토출 온도</code></td>
+</tr>
+<tr>
+<td>단위 / 정밀도</td>
+<td><code>℃</code> / <code>1</code></td>
+</tr>
+<tr>
+<td>경고 상한 (warn_high)</td>
+<td><code>50</code></td>
+</tr>
+<tr>
+<td>경보 상한 (alarm_high)</td>
+<td><code>55</code></td>
+</tr>
+<tr>
+<td>데드밴드 (deadband)</td>
+<td><code>1</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>② 인터락 태그</strong> — 사람이(또는 규칙이) 값을 넣는 태그. 다시 <strong>+ 태그 추가</strong> 를 누릅니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>입력값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>이름</td>
+<td><code>테스트 인터락</code></td>
+</tr>
+<tr>
+<td>소스 유형</td>
+<td><strong>수동 입력</strong></td>
+</tr>
+<tr>
+<td>종류 (kind)</td>
+<td><code>digital — 0/1 (ON·OFF)</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>태그 목록에서 <code>테스트 펌프 온도</code> 를 누르면 현재값과 트렌드 차트가 보입니다. 값이 50℃ 를 넘으면 <code>경고</code>, 55℃ 를 넘으면 <code>경보</code> 로 바뀝니다.</p>
+<h2 id="5단계-알람-규칙-만들기-2분">5단계 — 알람 규칙 만들기 (2분)</h2>
+<p><strong>알람 액션</strong> 화면에서 <strong>+ 규칙 추가</strong> 를 누르고 아래처럼 입력합니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>입력값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>규칙 이름</td>
+<td><code>테스트 펌프 과열 → 인터락</code></td>
+</tr>
+<tr>
+<td>소스 태그</td>
+<td><code>테스트 펌프 온도</code></td>
+</tr>
+<tr>
+<td>트리거</td>
+<td><code>알람 진입 (→ alarm)</code></td>
+</tr>
+<tr>
+<td>액션</td>
+<td><code>set_tag — 수동 태그에 값 쓰기</code></td>
+</tr>
+<tr>
+<td>대상 태그 (수동)</td>
+<td><code>테스트 인터락</code></td>
+</tr>
+<tr>
+<td>쓸 값</td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td>쿨다운 (초)</td>
+<td><code>60</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>추가</strong> 를 누르고 30초 정도 기다리면:</p>
+<ul>
+<li>왼쪽 아래 <strong>알람 이력</strong> 에 <code>테스트 펌프 온도</code> 의 상태 전이가 기록됩니다. 값이 천천히 오르면 <code>normal → warning</code> 다음 <code>warning → alarm</code>,
+  한 번에 크게 오르면 <code>normal → alarm</code> 으로 바로 기록됩니다. 둘 다 <strong>알람 진입</strong> 트리거에 해당합니다.</li>
+<li>오른쪽 아래 <strong>액션 이력</strong> 에 <code>ok (태그 '테스트 인터락' ← 1.0)</code> 이 기록됩니다.</li>
+<li><strong>Tags</strong> 화면에서 <code>테스트 인터락</code> 값이 <code>1</code> 이 되어 있습니다.</li>
+</ul>
+<p>규칙 행의 🧪(테스트 발화) 버튼을 누르면 경보를 기다리지 않고 바로 액션을 시험할 수 있습니다.</p>
+<h2 id="6단계-인터락-해제와-3d-확인-1분">6단계 — 인터락 해제와 3D 확인 (1분)</h2>
+<ol>
+<li><strong>Tags</strong> 화면에서 <code>테스트 인터락</code> 을 선택하고, <strong>값 설정</strong> 칸에 <code>0</code> 을 넣어 <strong>적용</strong> 합니다. 운전원이 상황을 확인하고 인터락을 푼 셈입니다.</li>
+<li><strong>Digital Twin</strong> 화면을 엽니다. 오른쪽 아래(좌표 12, 8)에 <code>테스트 펌프</code> 상자가 보이고, 경보 중이면 빨갛게 표시됩니다. 상자를 누르면 오른쪽 패널에 포인트 값이 나타납니다.</li>
+</ol>
+<h2 id="정리하기">정리하기</h2>
+<p>실습한 데이터를 지우려면 <strong>Devices</strong> 화면에서 <code>테스트 펌프</code> 의 🗑(기기 삭제)를 누릅니다. 기기에 딸린 포인트와 관계가 함께 지워지고,
+그 포인트에 연결된 태그는 <code>미연결</code> 상태가 됩니다. 태그와 알람 규칙은 각 화면에서 따로 삭제합니다.</p>
+<p>예제 데이터 전체를 처음 상태로 되돌리려면 <a href="settings.html#db-관리">Settings → 기본 공장 데이터 리셋</a>을 씁니다.</p>
+<h2 id="다음-단계">다음 단계</h2>
+<ul>
+<li>실제 장비를 연결하려면 → <a href="field-connection.html">11장 현장 장비 연결</a></li>
+<li>각 화면의 모든 기능 → <a href="monitor.html">4장</a>부터 차례로</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="install.html"><small>이전</small>2. 설치와 실행</a><a class="next" href="monitor.html"><small>다음</small>4. 라이브 모니터</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#1단계-라이브-모니터-둘러보기-1분">1단계 — 라이브 모니터 둘러보기 (1분)</a></li><li><a href="#2단계-기기-등록-2분">2단계 — 기기 등록 (2분)</a></li><li><a href="#3단계-데이터-포인트-정의-2분">3단계 — 데이터 포인트 정의 (2분)</a></li><li><a href="#4단계-태그-만들기-2분">4단계 — 태그 만들기 (2분)</a></li><li><a href="#5단계-알람-규칙-만들기-2분">5단계 — 알람 규칙 만들기 (2분)</a></li><li><a href="#6단계-인터락-해제와-3d-확인-1분">6단계 — 인터락 해제와 3D 확인 (1분)</a></li><li><a href="#정리하기">정리하기</a></li><li><a href="#다음-단계">다음 단계</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

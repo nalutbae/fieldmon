@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>13. 문제 해결 — FieldMon 사용설명서</title>
+<meta name="description" content="증상별 원인과 해결 방법 — 접속, 통신, Modbus 오류, 값 이상, 태그, 알람, 3D 화면">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html" class="active" aria-current="page">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="13-문제-해결">13. 문제 해결</h1>
+<p>증상을 찾아 위에서부터 차례로 확인하세요. 통신 문제는 대부분 <strong>Settings → 드라이버 상태</strong> 의 오류 메시지에 원인이 적혀 있습니다.</p>
+<h2 id="접속-화면">접속 · 화면</h2>
+<h3 id="화면이-열리지-않는다">화면이 열리지 않는다</h3>
+<ul>
+<li>Docker: <code>docker compose ps</code> 로 <code>frontend</code> · <code>backend</code> 가 <code>running</code>(또는 <code>healthy</code>)인지 확인합니다. 아니면 <code>docker compose logs backend</code> 를 봅니다.</li>
+<li>직접 설치: 백엔드(<code>http://127.0.0.1:8710/api/health</code>)와 화면 서버(<code>npm run dev</code>) 두 개가 모두 실행 중이어야 합니다.</li>
+<li>개발 서버는 <code>http://localhost:5173</code> 으로 접속합니다 (<code>127.0.0.1:5173</code> 은 안 될 수 있습니다).</li>
+<li>다른 PC 에서 접속이 안 되면 서버 방화벽에서 8080(Docker) 포트를 열었는지 확인합니다.</li>
+</ul>
+<h3 id="상단에-재연결-n회-가-계속-보인다">상단에 <code>재연결 N회</code> 가 계속 보인다</h3>
+<p>브라우저는 열렸지만 서버와의 실시간 연결이 끊긴 상태입니다. 서버가 멈췄거나 재시작 중입니다.
+서버가 살아나면 자동으로 다시 연결됩니다. 리버스 프록시를 직접 구성했다면 <code>/ws</code> 경로의 WebSocket 전달(Upgrade 헤더)이 설정되어 있는지 확인하세요.</p>
+<h3 id="3d-화면이-안-보이거나-느리다">3D 화면이 안 보이거나 느리다</h3>
+<ul>
+<li>브라우저가 WebGL 을 지원해야 합니다. 최신 Chrome · Edge 를 쓰고, 브라우저 설정에서 <em>하드웨어 가속</em> 을 켭니다.</li>
+<li>원격 데스크톱 · 가상 머신에서는 그래픽 가속이 없어 느릴 수 있습니다. <strong>Bloom</strong> 을 끄고 <strong>회전</strong> 을 멈춥니다.</li>
+</ul>
+<h2 id="통신">통신</h2>
+<h3 id="모든-기기가-오프라인이다">모든 기기가 오프라인이다</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>확인</th>
+<th>조치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>시뮬레이터가 꺼져 있고 장비가 아직 없다</td>
+<td>시뮬레이터를 켜거나 장비를 연결합니다</td>
+</tr>
+<tr>
+<td>드라이버 상태가 <code>error</code></td>
+<td>빨간 오류 메시지를 보고 아래 항목을 확인합니다</td>
+</tr>
+<tr>
+<td>드라이버 상태가 <code>connected</code> 인데 응답이 0</td>
+<td>기기 슬레이브 주소 · 통신 속도 · 패리티를 장비와 맞춥니다</td>
+</tr>
+<tr>
+<td>기기에 포인트가 없다</td>
+<td>포인트가 없는 기기는 폴링·시뮬레이션하지 않습니다. 포인트를 추가합니다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="시리얼-포트를-열-수-없다">시리얼 포트를 열 수 없다</h3>
+<p>오류 예: <code>포트 열기 실패 (/dev/ttyUSB0): could not open port …</code></p>
+<ul>
+<li><strong>포트 이름</strong> — Settings 의 <strong>조회</strong> 로 감지된 포트를 고릅니다. Windows 는 <code>COM3</code> 형식입니다.</li>
+<li><strong>권한 (Linux)</strong> — <code>sudo usermod -aG dialout $USER</code> 후 다시 로그인합니다.</li>
+<li><strong>다른 프로그램이 사용 중</strong> — 시리얼 모니터 · 다른 SCADA 프로그램을 닫습니다. 한 포트는 한 프로그램만 열 수 있습니다.</li>
+<li><strong>Docker Desktop (Windows · macOS)</strong> — USB 시리얼을 컨테이너로 넘길 수 없습니다. 백엔드를 직접 설치로 실행하세요 (<a href="install.html#docker-에서-rs-485-어댑터-쓰기-linux">2장</a>).</li>
+</ul>
+<h3 id="modbus-기기가-응답하지-않는다">Modbus 기기가 응답하지 않는다</h3>
+<p>드라이버 상태에 <code>#5 응답 없음 — 500ms 초과</code> 처럼 보이는 경우입니다.</p>
+<ol>
+<li><strong>슬레이브 주소</strong> 가 장비 설정과 같은지 확인합니다 (TCP 는 unit id).</li>
+<li><strong>속도 · 데이터 비트 · 패리티 · 스톱 비트</strong> 가 장비와 정확히 같은지 확인합니다. 하나만 달라도 응답이 없습니다.</li>
+<li><strong>배선</strong> — A/B 를 바꿔 봅니다. 종단 저항, GND 연결을 확인합니다 (<a href="field-connection.html#rs-485-배선">11장 배선</a>).</li>
+<li><strong>다른 마스터</strong> 가 같은 버스에 있지 않은지 확인합니다.</li>
+<li>느린 장비면 <strong>응답 타임아웃</strong> 을 늘립니다 (예: 500 → 1000ms).</li>
+<li><strong>TCP</strong> — 서버에서 <code>ping</code> 이 되는지, 방화벽이 502 를 막지 않는지, 게이트웨이 뒤 장비의 unit id 가 맞는지 확인합니다.</li>
+</ol>
+<p>다른 기기는 정상인데 한 대만 응답이 없으면 그 기기의 주소 · 전원 · 배선 문제일 가능성이 큽니다.</p>
+<h3 id="modbus-예외-응답이-온다">Modbus 예외 응답이 온다</h3>
+<p>장비가 요청을 받았지만 거절한 경우입니다. 통신 자체는 정상입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>메시지</th>
+<th>뜻</th>
+<th>조치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x01</code> 지원하지 않는 기능 코드</td>
+<td>그 영역을 이 기능 코드로 읽을 수 없음</td>
+<td>03(Holding) ↔ 04(Input) 를 바꿔 봅니다</td>
+</tr>
+<tr>
+<td><code>0x02</code> 잘못된 데이터 주소</td>
+<td>시작 주소나 읽는 범위가 장비에 없는 주소를 포함</td>
+<td>시작 주소(0/1 기반)를 확인하고, 레지스터 수를 직접 줄여 봅니다</td>
+</tr>
+<tr>
+<td><code>0x03</code> 잘못된 데이터 값</td>
+<td>한 번에 읽는 개수가 장비 허용치를 넘음</td>
+<td>레지스터 수를 줄입니다 (장비마다 최대치가 다름)</td>
+</tr>
+<tr>
+<td><code>0x04</code> 슬레이브 장치 오류</td>
+<td>장비 내부 오류</td>
+<td>장비 상태 점검</td>
+</tr>
+<tr>
+<td><code>0x06</code> 슬레이브 사용 중</td>
+<td>장비가 바쁨</td>
+<td>폴링 주기를 늘립니다</td>
+</tr>
+<tr>
+<td><code>0x0A</code> · <code>0x0B</code> 게이트웨이 경로 없음 · 대상 무응답</td>
+<td>게이트웨이 뒤 장비에 닿지 않음</td>
+<td>unit id, 게이트웨이의 RS-485 쪽 설정 · 배선을 확인합니다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="연결-실패-502-connectionrefusederror"><code>연결 실패 (…:502): ConnectionRefusedError</code></h3>
+<p>장비(또는 게이트웨이)의 502 포트에 아무것도 듣고 있지 않습니다. IP · 포트를 확인하고, 장비의 Modbus TCP 기능이 켜져 있는지 확인합니다.
+Docker 에서 같은 PC 의 프로그램에 붙는다면 호스트를 <code>host.docker.internal</code> 로 지정합니다.</p>
+<h3 id="값이-가끔-튀거나-crc-오류가-보인다">값이 가끔 튀거나 CRC 오류가 보인다</h3>
+<p>바이트 테스터에 <code>CRC MISMATCH</code>, 드라이버 상태의 <strong>실패 · 버린 B</strong> 가 늘어나는 경우입니다.</p>
+<ul>
+<li>통신 속도가 장비와 미묘하게 다르지 않은지 확인합니다.</li>
+<li>종단 저항(양 끝 120Ω), 차폐선 · GND 연결, 동력선과의 이격을 점검합니다.</li>
+<li>배선이 길면 통신 속도를 낮춥니다 (예: 115200 → 9600).</li>
+</ul>
+<p>FieldMon 은 깨진 프레임을 버리고 다음 프레임부터 정상 수신을 이어 가므로, 가끔 생기는 오류는 값에 반영되지 않습니다.</p>
+<h2 id="값">값</h2>
+<h3 id="값이-터무니없이-크거나-작다">값이 터무니없이 크거나 작다</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>증상</th>
+<th>원인</th>
+<th>조치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>220 이어야 하는데 56320</td>
+<td>바이트 순서 반대</td>
+<td><code>ABCD</code> ↔ <code>DCBA</code></td>
+</tr>
+<tr>
+<td>FLOAT32 가 엉뚱한 아주 크거나 작은 수</td>
+<td>워드 순서 반대</td>
+<td><code>ABCD</code> ↔ <code>CDAB</code></td>
+</tr>
+<tr>
+<td>10배 · 100배 차이</td>
+<td>스케일 누락 · 잘못</td>
+<td>스케일 <code>0.1</code> · <code>0.01</code></td>
+</tr>
+<tr>
+<td>음수여야 하는데 65000 근처</td>
+<td>부호 없는 타입으로 읽음</td>
+<td><code>UINT16</code> → <code>INT16</code></td>
+</tr>
+<tr>
+<td>옆 값이 들어옴</td>
+<td>시작 바이트 · 시작 주소 어긋남</td>
+<td>시작 주소 0/1 기반 확인, 시작 바이트 = (레지스터 − 시작 주소) × 2</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="devices.html#바이트-테스터">바이트 테스터</a>로 타입 · 순서 · 스케일을 바꿔 보며 맞는 조합을 찾는 것이 가장 빠릅니다.</p>
+<h3 id="저장할-때-오류-메시지가-뜬다">저장할 때 오류 메시지가 뜬다</h3>
+<p>FieldMon 은 잘못된 설정을 저장 전에 막고 이유를 알려 줍니다. 흔한 메시지:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>메시지</th>
+<th>조치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>slave_address N 이미 존재</code></td>
+<td>다른 기기와 슬레이브 주소가 겹칩니다</td>
+</tr>
+<tr>
+<td><code>data_type UINT16의 바이트 길이는 2이어야 합니다</code></td>
+<td>바이트 길이를 타입에 맞춥니다 (타입을 고르면 자동)</td>
+</tr>
+<tr>
+<td><code>포인트가 페이로드 최대 길이(255B)를 벗어납니다</code></td>
+<td>시작 바이트를 줄입니다</td>
+</tr>
+<tr>
+<td><code>alarm_min(…)이 alarm_max(…)보다 클 수 없습니다</code></td>
+<td>하한 · 상한을 바꿉니다</td>
+</tr>
+<tr>
+<td><code>FLOAT32 는 bit_index 를 쓸 수 없습니다</code></td>
+<td>비트를 비우거나 정수 타입을 씁니다</td>
+</tr>
+<tr>
+<td><code>FC03 의 개수는 1~125 범위여야 합니다</code></td>
+<td>레지스터 수를 줄입니다</td>
+</tr>
+<tr>
+<td><code>… 을(를) 참조하는 표현식 태그가 있습니다</code></td>
+<td>그 태그를 참조하는 수식을 먼저 고칩니다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="태그">태그</h2>
+<h3 id="태그가-미연결-이다">태그가 <code>미연결</code> 이다</h3>
+<p>연결된 포인트가 지워졌거나, 기기의 슬레이브 주소 · 포인트 이름이 바뀌었습니다. 태그 <strong>수정</strong> 에서 포인트를 다시 고르거나,
+원래 주소 · 이름으로 포인트를 다시 만들면 자동으로 다시 연결됩니다.</p>
+<h3 id="태그가-갱신-중단-이다">태그가 <code>갱신 중단</code> 이다</h3>
+<p>소스 기기가 응답하지 않습니다. 표시된 값은 마지막으로 받은 값입니다. 기기 통신을 점검하세요. 수식 태그는 입력 중 하나라도 갱신이 멈추면 <code>갱신 중단</code> 이 됩니다.</p>
+<h3 id="수식-태그가-불량-이다">수식 태그가 <code>불량</code> 이다</h3>
+<p>상세 화면의 <strong>수식 오류</strong> 메시지를 봅니다. <code>참조 태그 '…' 값 없음</code>(입력 태그에 아직 값이 없음), 0으로 나누기 등이 원인입니다.</p>
+<h2 id="알람-액션">알람 액션</h2>
+<h3 id="규칙이-실행되지-않는다">규칙이 실행되지 않는다</h3>
+<ol>
+<li>규칙의 <strong>활성</strong> 스위치가 켜져 있는지 확인합니다.</li>
+<li>소스 태그에 <strong>경고 · 경보 기준</strong> 이 설정되어 있는지 확인합니다. 기준이 없으면 상태가 바뀌지 않습니다.</li>
+<li><strong>트리거 종류</strong> 를 확인합니다. 예: <code>경고 이상 진입</code> 은 정상에서 나빠질 때만, <code>알람 진입</code> 은 경보에 들어갈 때만 반응합니다.</li>
+<li><strong>쿨다운</strong> 중일 수 있습니다. 마지막 발화 시각을 확인합니다.</li>
+<li><strong>알람 이력</strong> 에 전이가 기록되는지 봅니다. 기록이 없으면 태그 상태가 실제로 바뀌지 않은 것입니다.</li>
+<li>🧪 <strong>테스트 발화</strong> 로 액션 자체가 동작하는지 따로 확인합니다.</li>
+</ol>
+<h3 id="웹훅이-error-로-기록된다">웹훅이 <code>error</code> 로 기록된다</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>결과 메시지</th>
+<th>원인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>error: HTTP Error 404: Not Found</code> 처럼 <code>HTTP Error</code> 로 시작</td>
+<td>받는 쪽이 요청을 거절함 — 주소 · 받는 쪽 형식 확인 (메신저 웹훅은 <a href="alarms.html#액션-종류">중계가 필요</a>)</td>
+</tr>
+<tr>
+<td><code>error: &lt;urlopen error …refused…&gt;</code></td>
+<td>받는 서버가 꺼져 있거나 주소 · 포트가 틀림</td>
+</tr>
+<tr>
+<td><code>error: …timed out…</code></td>
+<td>5초 안에 응답 없음</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition warning">
+<p class="admonition-title">Docker 에서 <code>localhost</code> 웹훅</p>
+<p>Docker 로 실행 중이면 웹훅 주소의 <code>localhost</code> 는 FieldMon 서버 컨테이너 자신을 가리킵니다.
+같은 PC 의 다른 프로그램으로 보내려면 <code>host.docker.internal</code> 이나 PC 의 실제 IP 를 씁니다.</p>
+</div>
+<h2 id="관계">관계</h2>
+<h3 id="관계가-켜지지-않거나-늦게-꺼진다">관계가 켜지지 않거나 늦게 꺼진다</h3>
+<ul>
+<li>소스 기기가 오프라인이면 관계는 켜지지 않습니다.</li>
+<li>한 번 켜진 관계는 임계값에서 3%(최소 0.5) 더 물러나야 꺼집니다 — 깜빡임을 막기 위한 정상 동작입니다 (<a href="relations.html#활성-판정-규칙">6장</a>).</li>
+</ul>
+<h2 id="데이터">데이터</h2>
+<h3 id="데이터셋을-바꿨더니-태그와-알람-규칙이-사라졌다">데이터셋을 바꿨더니 태그와 알람 규칙이 사라졌다</h3>
+<p>데이터셋 전환과 기본 데이터 리셋은 기기 · 포인트 · 관계뿐 아니라 태그 · 태그 이력 · 알람 규칙도 새 프로파일의 내용으로 바꿉니다 (<a href="settings.html#데이터셋-프로파일">10장</a>).
+전환 전에 받은 백업이 있으면 <a href="operations.html#복원">복원</a>할 수 있습니다.</p>
+<h3 id="처음-상태로-되돌리고-싶다">처음 상태로 되돌리고 싶다</h3>
+<ul>
+<li>예제 데이터로: Settings → <strong>기본 공장 데이터로 리셋</strong></li>
+<li>완전히 빈 상태로: Settings → 데이터셋 <strong>빈 데이터</strong> 로 전환</li>
+<li>Docker 볼륨까지 통째로: <code>docker compose down -v</code> (통신 설정까지 모두 초기화)</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="operations.html"><small>이전</small>12. 운영과 유지보수</a><a class="next" href="appendix.html"><small>다음</small>부록</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#접속-화면">접속 · 화면</a><ul><li><a href="#화면이-열리지-않는다">화면이 열리지 않는다</a></li><li><a href="#상단에-재연결-n회-가-계속-보인다">상단에 재연결 N회 가 계속 보인다</a></li><li><a href="#3d-화면이-안-보이거나-느리다">3D 화면이 안 보이거나 느리다</a></li></ul></li><li><a href="#통신">통신</a><ul><li><a href="#모든-기기가-오프라인이다">모든 기기가 오프라인이다</a></li><li><a href="#시리얼-포트를-열-수-없다">시리얼 포트를 열 수 없다</a></li><li><a href="#modbus-기기가-응답하지-않는다">Modbus 기기가 응답하지 않는다</a></li><li><a href="#modbus-예외-응답이-온다">Modbus 예외 응답이 온다</a></li><li><a href="#연결-실패-502-connectionrefusederror">연결 실패 (…:502): ConnectionRefusedError</a></li><li><a href="#값이-가끔-튀거나-crc-오류가-보인다">값이 가끔 튀거나 CRC 오류가 보인다</a></li></ul></li><li><a href="#값">값</a><ul><li><a href="#값이-터무니없이-크거나-작다">값이 터무니없이 크거나 작다</a></li><li><a href="#저장할-때-오류-메시지가-뜬다">저장할 때 오류 메시지가 뜬다</a></li></ul></li><li><a href="#태그">태그</a><ul><li><a href="#태그가-미연결-이다">태그가 미연결 이다</a></li><li><a href="#태그가-갱신-중단-이다">태그가 갱신 중단 이다</a></li><li><a href="#수식-태그가-불량-이다">수식 태그가 불량 이다</a></li></ul></li><li><a href="#알람-액션">알람 액션</a><ul><li><a href="#규칙이-실행되지-않는다">규칙이 실행되지 않는다</a></li><li><a href="#웹훅이-error-로-기록된다">웹훅이 error 로 기록된다</a></li></ul></li><li><a href="#관계">관계</a><ul><li><a href="#관계가-켜지지-않거나-늦게-꺼진다">관계가 켜지지 않거나 늦게 꺼진다</a></li></ul></li><li><a href="#데이터">데이터</a><ul><li><a href="#데이터셋을-바꿨더니-태그와-알람-규칙이-사라졌다">데이터셋을 바꿨더니 태그와 알람 규칙이 사라졌다</a></li><li><a href="#처음-상태로-되돌리고-싶다">처음 상태로 되돌리고 싶다</a></li></ul></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

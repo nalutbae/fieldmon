@@ -282,15 +282,12 @@ export function SerialConfigPanel() {
           </div>
         ) : null}
 
-        {/* 프로토콜 */}
-        <Field
-          label="프로토콜"
-          hint={
-            form.protocol === 'fieldmon'
-              ? '버스에 흘러오는 7E…7E 프레임을 듣기만 합니다 (기기가 스스로 송신).'
-              : '기기마다 기능 코드·시작 주소로 주기적으로 읽습니다 (Tab 2 기기 설정).'
-          }
-        >
+        {/* 프로토콜 — 버튼 그룹이라 <label>(Field) 로 감싸지 않는다: label 안의 텍스트를
+            클릭하면 첫 번째 버튼이 눌려 프로토콜이 의도치 않게 바뀐다. */}
+        <div className="flex flex-col gap-1" role="group" aria-labelledby="fm-protocol-label">
+          <span id="fm-protocol-label" className="fm-label">
+            프로토콜
+          </span>
           <div className="grid grid-cols-3 gap-1">
             {PROTOCOLS.map((p) => (
               <button
@@ -308,7 +305,12 @@ export function SerialConfigPanel() {
               </button>
             ))}
           </div>
-        </Field>
+          <span className="text-[10px] text-slate-600">
+            {form.protocol === 'fieldmon'
+              ? '버스에 흘러오는 7E…7E 프레임을 듣기만 합니다 (기기가 스스로 송신).'
+              : '기기마다 기능 코드·시작 주소로 주기적으로 읽습니다 (Tab 2 기기 설정).'}
+          </span>
+        </div>
 
         {!usesSerial ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px]">

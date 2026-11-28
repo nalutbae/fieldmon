@@ -1,0 +1,5 @@
+# FieldMon 사용설명서 빌드 도구
+# 설치: python -m venv docs/.venv && docs/.venv/bin/pip install -r docs/requirements.txt   (Windows: docs\.venv\Scripts\pip)
+
+markdown==3.7        # 원고(Markdown) → HTML
+playwright>=1.48     # PDF 생성 · 스크린샷 캡처 — 설치된 Edge/Chrome 을 그대로 쓴다 (브라우저 내려받기 불필요)

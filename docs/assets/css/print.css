@@ -1,0 +1,63 @@
+/* FieldMon 사용설명서 — PDF(인쇄) 전용 스타일. site.css 위에 덧씌운다. */
+
+@page { size: A4; }
+
+:root, :root[data-theme] {
+  --bg: #ffffff; --bg-soft: #f5f7fa; --bg-elev: #ffffff; --fg: #1c2430; --fg-muted: #4b5565;
+  --fg-faint: #7b8596; --border: #d9dfe7; --brand: #0e7490; --brand-strong: #155e75; --brand-soft: #e8f7fa;
+  --code-bg: #f1f4f8; --shadow: none;
+  --d-box: #f8fafc; --d-box-stroke: #cbd5e1; --d-accent: #0e7490; --d-accent-soft: #e0f2f7;
+  --d-text: #1c2430; --d-muted: #64748b;
+  color-scheme: light;
+}
+
+body.print { font-size: 10.4pt; line-height: 1.68; background: #fff; }
+body.print a { color: var(--brand); text-decoration: none; }
+
+/* 표지 */
+.cover {
+  height: 262mm; display: flex; flex-direction: column; justify-content: flex-start;
+  padding: 18mm 6mm 0; break-after: page;
+}
+.cover-logo { width: 22mm; height: 22mm; }
+.cover-kicker { margin: 14mm 0 2mm; font-size: 12pt; font-weight: 600; color: var(--brand); letter-spacing: 0.08em; }
+.cover h1 { margin: 0; font-size: 40pt; line-height: 1.12; letter-spacing: -0.01em; }
+.cover h1 span { color: var(--brand); }
+.cover-sub { margin: 8mm 0 10mm; font-size: 12.5pt; color: var(--fg-muted); line-height: 1.7; }
+.cover-shot { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+.cover-meta { margin-top: auto; padding-bottom: 6mm; font-size: 10pt; color: var(--fg-faint); }
+
+/* 목차 */
+.print-toc { break-after: page; }
+.print-toc h1 { font-size: 22pt; margin: 0 0 8mm; }
+/* 장 제목에 이미 번호가 있으므로 목록 번호는 쓰지 않는다 */
+.print-toc > ol { list-style: none; padding: 0; margin: 0; }
+.print-toc > ol > li { margin: 0 0 4.2mm; font-weight: 700; font-size: 11.5pt; break-inside: avoid; }
+.print-toc ol ol { list-style: none; padding: 0; margin: 1.2mm 0 0 0; line-height: 1.75; }
+.print-toc ol ol li { display: inline; font-weight: 400; font-size: 9.4pt; color: var(--fg-muted); }
+.print-toc ol ol li + li::before { content: "  ·  "; color: var(--fg-faint); white-space: pre; }
+.print-toc ol ol a { color: var(--fg-muted); }
+
+/* 장 */
+.chapter { break-before: page; }
+.chapter h1 { font-size: 22pt; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 2px solid var(--brand); }
+.chapter h2 { font-size: 14.5pt; margin: 9mm 0 3mm; padding-top: 0; border-top: 0; break-after: avoid; }
+.chapter h3 { font-size: 12pt; margin: 6mm 0 2mm; break-after: avoid; }
+.chapter h4 { break-after: avoid; }
+.chapter p, .chapter li { orphans: 3; widows: 3; }
+
+figure { break-inside: avoid; margin: 4mm 0 5mm; }
+figure img { box-shadow: none; max-height: 150mm; width: auto; max-width: 100%; }
+figure img.narrow { max-width: 118mm; }
+figcaption { font-size: 9pt; margin-top: 2mm; }
+figure.diagram { background: #fbfcfd; }
+.table-wrap { overflow: visible; }
+table { font-size: 9.2pt; break-inside: auto; }
+tr, .admonition, pre { break-inside: avoid; }
+th { white-space: normal; }
+pre code { font-size: 8.6pt; white-space: pre-wrap; }
+.admonition { padding: 3mm 4mm; }
+
+/* 사이트 전용 요소는 인쇄하지 않는다 */
+.cards .card { box-shadow: none; break-inside: avoid; }
+.topbar, .sidebar, .page-toc, .pager, .lightbox, .skip { display: none !important; }

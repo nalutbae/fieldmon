@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12. 운영과 유지보수 — FieldMon 사용설명서</title>
+<meta name="description" content="일상 점검, 백업과 복원, 데이터 보관, 관측성 대시보드, 환경변수, 보안 수칙">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html" class="active" aria-current="page">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="12-운영과-유지보수">12. 운영과 유지보수</h1>
+<h2 id="일상-점검">일상 점검</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>주기</th>
+<th>점검</th>
+<th>어디서</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>교대마다</td>
+<td>모든 기기 온라인, 경보 기기 확인</td>
+<td>라이브 모니터 · 3D 트윈</td>
+</tr>
+<tr>
+<td>교대마다</td>
+<td><code>갱신 중단</code> · <code>미연결</code> 태그가 없는지</td>
+<td>태그</td>
+</tr>
+<tr>
+<td>매일</td>
+<td>드라이버 상태의 실패 · 타임아웃이 늘고 있지 않은지</td>
+<td>Settings → 드라이버 상태</td>
+</tr>
+<tr>
+<td>매일</td>
+<td>알람 액션의 실패(<code>error</code>) 기록</td>
+<td>알람 액션 → 액션 이력</td>
+</tr>
+<tr>
+<td>매주</td>
+<td>DB 백업</td>
+<td>Settings → DB 관리 (또는 자동 백업)</td>
+</tr>
+<tr>
+<td>설정 변경 전</td>
+<td>DB 백업</td>
+<td>〃</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="백업과-복원">백업과 복원</h2>
+<h3 id="백업">백업</h3>
+<ul>
+<li><strong>화면에서</strong> — Settings → DB 관리 → <strong>백업 파일 다운로드</strong>. 서버를 멈추지 않아도 일관된 파일을 받습니다.</li>
+<li><strong>자동으로</strong> — 백업 주소를 주기적으로 내려받도록 예약합니다.</li>
+</ul>
+<pre><code class="language-bash"># Linux cron 예: 매일 02:00, 날짜별 파일로 보관
+0 2 * * * curl -sf -o /backup/fieldmon-$(date +\%Y\%m\%d).db http://서버주소:8080/api/db/backup
+</code></pre>
+<pre><code class="language-powershell"># Windows 작업 스케줄러에 등록할 PowerShell 한 줄
+Invoke-WebRequest -Uri http://서버주소:8080/api/db/backup -OutFile &quot;D:\backup\fieldmon-$(Get-Date -Format yyyyMMdd).db&quot;
+</code></pre>
+<p>직접 설치(B)로 실행 중이면 주소의 포트는 <code>8710</code> 입니다.</p>
+<h3 id="복원">복원</h3>
+<div class="admonition warning">
+<p class="admonition-title">복원은 현재 DB 를 덮어씁니다</p>
+<p>복원하기 전에 지금 DB 도 백업해 두세요. 복원은 <strong>서버를 멈춘 상태</strong> 에서 해야 합니다.</p>
+</div>
+<p><strong>직접 설치(B)</strong></p>
+<ol>
+<li>서버(uvicorn)를 멈춥니다.</li>
+<li><code>backend/data/</code> 에서 <code>fieldmon.db</code> 를 백업 파일로 바꾸고, 같은 폴더의 <code>fieldmon.db-wal</code> · <code>fieldmon.db-shm</code> 이 있으면 지웁니다.</li>
+<li>서버를 다시 시작합니다.</li>
+</ol>
+<p><strong>Docker(A)</strong></p>
+<pre><code class="language-bash">docker compose stop backend
+docker run --rm -v fieldmon_fieldmon-data:/data -v &quot;$PWD&quot;:/restore alpine sh -c \
+  &quot;cp /restore/fieldmon-backup.db /data/fieldmon.db &amp;&amp; rm -f /data/fieldmon.db-wal /data/fieldmon.db-shm &amp;&amp; chown 10001 /data/fieldmon.db&quot;
+docker compose start backend
+</code></pre>
+<p><code>fieldmon-backup.db</code> 는 현재 폴더에 둔 백업 파일 이름으로 바꿉니다. 볼륨 이름은 <code>docker volume ls</code> 로 확인할 수 있습니다.</p>
+<div class="admonition note">
+<p class="admonition-title"><code>-wal</code> · <code>-shm</code> 파일은 무엇인가요?</p>
+<p>FieldMon 은 DB 를 WAL 모드로 씁니다. 실행 중에는 최근 변경이 <code>fieldmon.db-wal</code> 에 먼저 기록됩니다.
+복원할 때 옛 <code>-wal</code> 파일이 남아 있으면 새 DB 에 섞여 들어가므로 반드시 지웁니다.</p>
+</div>
+<h2 id="데이터-보관-기간">데이터 보관 기간</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>데이터</th>
+<th>보관</th>
+<th>바꾸는 법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>설정 · 기기 · 포인트 · 관계 · 태그 · 알람 규칙</td>
+<td>지우기 전까지</td>
+<td>—</td>
+</tr>
+<tr>
+<td>수신 로그 (원시 프레임)</td>
+<td>최근 약 1,000건</td>
+<td>—</td>
+</tr>
+<tr>
+<td>태그 이력</td>
+<td>7일</td>
+<td><code>FIELDMON_TAG_HISTORY_DAYS</code></td>
+</tr>
+<tr>
+<td>알람 이력 · 액션 이력</td>
+<td>7일</td>
+<td><code>FIELDMON_TAG_HISTORY_DAYS</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>오래된 이력은 1시간마다 자동으로 지워집니다. 태그 이력은 포인트 태그가 값을 받을 때마다 쌓이므로, 태그가 많고 보관 기간이 길수록 DB 가 커집니다.
+예: 1초에 한 번 갱신되는 태그 50개를 30일 보관하면 약 1억 3천만 건이 되므로, 장기 보관이 필요하면 보관 기간을 늘리기보다
+Grafana · 외부 이력 시스템으로 옮기는 것을 권장합니다.</p>
+<h2 id="관측성-대시보드">관측성 대시보드</h2>
+<p>Docker 로 실행하면 Grafana · Prometheus · Loki 가 함께 실행됩니다.</p>
+<ul>
+<li><strong>Grafana</strong> <code>http://서버주소:3000</code> — 처음 계정 <code>admin</code> / <code>admin</code>. <strong>FieldMon → FieldMon Overview</strong> 대시보드에 초당 패킷, 경보 기기 수, 활성 관계, 연결 상태, 프레임 로그가 있습니다.</li>
+<li><strong>Prometheus 지표</strong> (백엔드 <code>/metrics</code>)</li>
+</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>지표</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fieldmon_packets_total{device,slave}</code></td>
+<td>기기별 누적 수신</td>
+</tr>
+<tr>
+<td><code>fieldmon_packet_errors_total{reason}</code></td>
+<td>실패 누적 — <code>parse_error</code> · <code>unknown_slave</code> · <code>timeout</code> · <code>modbus_exception</code> · <code>bad_response</code> · <code>connect_error</code></td>
+</tr>
+<tr>
+<td><code>fieldmon_alarms_active{device}</code></td>
+<td>기기별 경보 포인트 수</td>
+</tr>
+<tr>
+<td><code>fieldmon_device_online{device}</code></td>
+<td>기기 온라인 1/0</td>
+</tr>
+<tr>
+<td><code>fieldmon_relations_active</code></td>
+<td>활성 관계 수</td>
+</tr>
+<tr>
+<td><code>fieldmon_simulator_enabled</code> · <code>fieldmon_serial_connected</code></td>
+<td>시뮬레이터 · 통신 연결 상태</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Loki 로그 검색</strong> (Grafana → Explore → Loki)</li>
+</ul>
+<pre><code class="language-text">{job=&quot;fieldmon&quot;} |= &quot;베어링&quot;                     ← 특정 이름이 들어간 프레임
+{job=&quot;fieldmon&quot;} | json | crc_ok=&quot;false&quot;         ← CRC 오류 프레임만
+</code></pre>
+<h2 id="환경변수">환경변수</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>변수</th>
+<th>기본값</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FIELDMON_DATA_DIR</code></td>
+<td><code>backend/data</code> (Docker: <code>/data</code>)</td>
+<td>DB 파일 폴더</td>
+</tr>
+<tr>
+<td><code>FIELDMON_SEED_DATASET</code></td>
+<td><code>factory</code></td>
+<td>빈 DB 로 처음 시작할 때 심을 데이터셋</td>
+</tr>
+<tr>
+<td><code>FIELDMON_SERIAL_PORT</code></td>
+<td>(없음)</td>
+<td>지정하면 화면에서 설정한 시리얼 포트 대신 이 포트를 씀 (Docker 장치 연결용)</td>
+</tr>
+<tr>
+<td><code>FIELDMON_TAG_HISTORY_DAYS</code></td>
+<td><code>7</code></td>
+<td>태그 · 알람 · 액션 이력 보관 일수</td>
+</tr>
+<tr>
+<td><code>FIELDMON_LOG_FRAMES</code></td>
+<td><code>1</code></td>
+<td><code>0</code> 이면 프레임 로그(Loki 용) 출력 끔</td>
+</tr>
+<tr>
+<td><code>FIELDMON_LOG_FRAME_SAMPLE</code></td>
+<td><code>1</code></td>
+<td>N 이면 프레임 N개 중 1개만 로그 (로그량 줄이기)</td>
+</tr>
+<tr>
+<td><code>SERIAL_DEVICE</code></td>
+<td><code>/dev/ttyUSB0</code></td>
+<td>Docker 하드웨어 오버레이에서 넘길 시리얼 장치</td>
+</tr>
+<tr>
+<td><code>GRAFANA_ADMIN_USER</code> · <code>GRAFANA_ADMIN_PASSWORD</code></td>
+<td><code>admin</code> · <code>admin</code></td>
+<td>Grafana 관리자 계정 (Docker)</td>
+</tr>
+<tr>
+<td><code>VITE_WS_URL</code></td>
+<td>(자동)</td>
+<td>화면을 빌드할 때 실시간 연결 주소를 따로 지정</td>
+</tr>
+</tbody>
+</table></div>
+<p>Docker 에서는 <code>docker-compose.yml</code> 의 <code>environment:</code> 에, 직접 설치에서는 서버 실행 전에 셸에서 지정합니다.</p>
+<h2 id="보안-수칙">보안 수칙</h2>
+<div class="admonition danger">
+<p class="admonition-title">FieldMon 에는 로그인 기능이 없습니다</p>
+<p>화면에 접속할 수 있는 사람은 누구나 통신 설정을 바꾸고, 알람 규칙을 만들고, DB 를 초기화할 수 있습니다.</p>
+</div>
+<ul>
+<li>서버는 <strong>설비망 · 사내망</strong> 처럼 신뢰할 수 있는 네트워크에만 두고, 인터넷에 직접 노출하지 않습니다.</li>
+<li>원격 접속이 필요하면 VPN 을 쓰거나, 인증을 거는 리버스 프록시(nginx basic auth, SSO 프록시 등) 뒤에 둡니다.</li>
+<li>Grafana 기본 비밀번호(<code>admin</code>)는 첫 로그인 때 바꾸거나 <code>GRAFANA_ADMIN_PASSWORD</code> 로 지정합니다.</li>
+<li>알람 웹훅 주소는 신뢰할 수 있는 사내 시스템으로 제한합니다. 웹훅에는 태그 이름과 값이 담겨 나갑니다.</li>
+<li>로그(Loki)에는 기기 이름 · 주소 · 원시 바이트 · 값만 기록되며 계정 정보는 남지 않습니다.</li>
+</ul>
+<h2 id="시간">시간</h2>
+<p>화면과 이력의 시각은 <strong>서버 PC 의 현지 시각</strong> 입니다. 서버 시계가 틀리면 이력 · 트렌드 · 알람 시각이 모두 틀리므로 NTP 로 시각을 맞춰 두세요.</p>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="field-connection.html"><small>이전</small>11. 현장 장비 연결</a><a class="next" href="troubleshooting.html"><small>다음</small>13. 문제 해결</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#일상-점검">일상 점검</a></li><li><a href="#백업과-복원">백업과 복원</a><ul><li><a href="#백업">백업</a></li><li><a href="#복원">복원</a></li></ul></li><li><a href="#데이터-보관-기간">데이터 보관 기간</a></li><li><a href="#관측성-대시보드">관측성 대시보드</a></li><li><a href="#환경변수">환경변수</a></li><li><a href="#보안-수칙">보안 수칙</a></li><li><a href="#시간">시간</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

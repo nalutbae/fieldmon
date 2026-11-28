@@ -17,7 +17,11 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 | 백엔드 | FastAPI · aiosqlite · pyserial · WebSocket |
 | 프론트엔드 | React 19 · TypeScript · Vite 8 · Tailwind v4 · Zustand · three.js |
 | 저장소 | SQLite (`backend/data/fieldmon.db`) |
-| 화면 | 5탭 관제 콘솔 — 라이브 모니터 / 기기 매퍼 / 관계 빌더 / 3D 트윈 / 설정·DB |
+| 화면 | 7탭 관제 콘솔 — 라이브 모니터 / 기기 매퍼 / 관계 빌더 / 태그 / 알람 액션 / 3D 트윈 / 설정·DB |
+
+> **사용설명서** — 설치·운영 담당자를 위한 설명서는 [`docs/`](docs/README.md) 에 있습니다.
+> `docs/index.html` 을 브라우저로 열거나(오프라인 동작), 배포용 PDF
+> [`docs/download/FieldMon_UserManual_KO_v1.0.pdf`](docs/download/FieldMon_UserManual_KO_v1.0.pdf) 를 쓰세요.
 
 ---
 
@@ -38,15 +42,17 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 
 ## 1. 스크린샷
 
-> 아래 경로에 이미지가 저장되어 있습니다. 실행 후 화면을 캡처해 교체하세요.
+> 사용설명서용 스크린샷은 `docs/tools/capture.py` 로 자동 캡처합니다 (UI 가 바뀌면 다시 실행).
 
 | 탭 | 캡처 파일 |
 |---|---|
-| Tab 1 — Live Monitor | [`frontend/docs/fieldmon-tab1-monitor.png`](frontend/docs/fieldmon-tab1-monitor.png) |
-| Tab 2 — Devices & Data Mapper | [`frontend/docs/fieldmon-tab2-mapper.png`](frontend/docs/fieldmon-tab2-mapper.png) |
-| Tab 3 — Relations Builder | [`frontend/docs/fieldmon-tab3-relations.png`](frontend/docs/fieldmon-tab3-relations.png) |
-| Tab 4 — 3D Digital Twin | [`frontend/docs/fieldmon-tab4-twin.png`](frontend/docs/fieldmon-tab4-twin.png) |
-| Tab 5 — Settings & DB | `frontend/docs/fieldmon-tab5-settings.png` |
+| Live Monitor | [`docs/assets/img/monitor.png`](docs/assets/img/monitor.png) |
+| Devices & Data Mapper | [`docs/assets/img/devices.png`](docs/assets/img/devices.png) |
+| Relations Builder | [`docs/assets/img/relations.png`](docs/assets/img/relations.png) |
+| Tags | [`docs/assets/img/tags.png`](docs/assets/img/tags.png) |
+| 알람 액션 | [`docs/assets/img/alarms.png`](docs/assets/img/alarms.png) |
+| 3D Digital Twin | [`docs/assets/img/twin.png`](docs/assets/img/twin.png) |
+| Settings & DB | [`docs/assets/img/settings.png`](docs/assets/img/settings.png) |
 
 ---
 

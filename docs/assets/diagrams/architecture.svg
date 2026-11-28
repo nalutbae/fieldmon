@@ -1,0 +1,62 @@
+<svg viewBox="0 0 900 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FieldMon 시스템 구성: 현장 장비가 I/O 드라이버를 거쳐 수신 파이프라인으로 들어가고, DB 와 API 를 통해 브라우저·Grafana·외부 시스템으로 이어진다">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="111" y="38" text-anchor="middle" class="d-title">현장 장비</text>
+  <rect x="16" y="60" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="90" text-anchor="middle" class="d-text">RS-485 기기</text>
+  <text x="111" y="112" text-anchor="middle" class="d-muted">FieldMon 프레임을 스스로 송신</text>
+  <rect x="16" y="170" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="200" text-anchor="middle" class="d-text">Modbus RTU 기기</text>
+  <text x="111" y="222" text-anchor="middle" class="d-muted">RS-485 · RS-232</text>
+  <rect x="16" y="280" width="190" height="70" rx="10" class="d-box"/>
+  <text x="111" y="310" text-anchor="middle" class="d-text">Modbus TCP 장비</text>
+  <text x="111" y="332" text-anchor="middle" class="d-muted">PLC · 게이트웨이 (포트 502)</text>
+  <rect x="248" y="18" width="404" height="402" rx="16" class="d-box"/>
+  <text x="450" y="46" text-anchor="middle" class="d-title">FieldMon 서버</text>
+  <rect x="268" y="66" width="172" height="118" rx="10" class="d-accent"/>
+  <text x="354" y="92" text-anchor="middle" class="d-title">I/O 드라이버</text>
+  <text x="354" y="118" text-anchor="middle" class="d-mono">fieldmon  수동 수신</text>
+  <text x="354" y="140" text-anchor="middle" class="d-mono">modbus_rtu  폴링</text>
+  <text x="354" y="162" text-anchor="middle" class="d-mono">modbus_tcp  폴링</text>
+  <rect x="268" y="200" width="172" height="60" rx="10" class="d-box" stroke-dasharray="5 4"/>
+  <text x="354" y="226" text-anchor="middle" class="d-text">내장 시뮬레이터</text>
+  <text x="354" y="246" text-anchor="middle" class="d-muted">장비 없이 시연·교육</text>
+  <rect x="468" y="66" width="164" height="194" rx="10" class="d-accent"/>
+  <text x="550" y="92" text-anchor="middle" class="d-title">수신 파이프라인</text>
+  <text x="486" y="122" class="d-text">① 프레임 검증</text>
+  <text x="486" y="148" class="d-text">② 포인트 디코딩</text>
+  <text x="486" y="174" class="d-text">③ 알람 판정</text>
+  <text x="486" y="200" class="d-text">④ 관계 평가</text>
+  <text x="486" y="226" class="d-text">⑤ 태그 · 알람 액션</text>
+  <rect x="268" y="292" width="172" height="108" rx="10" class="d-box"/>
+  <text x="354" y="320" text-anchor="middle" class="d-title">SQLite DB</text>
+  <text x="354" y="346" text-anchor="middle" class="d-muted">통신 설정 · 기기 · 포인트</text>
+  <text x="354" y="368" text-anchor="middle" class="d-muted">수신 로그 · 태그 이력</text>
+  <rect x="468" y="292" width="164" height="108" rx="10" class="d-box"/>
+  <text x="550" y="320" text-anchor="middle" class="d-title">REST · WebSocket</text>
+  <text x="550" y="346" text-anchor="middle" class="d-muted">화면 갱신 0.3초</text>
+  <text x="550" y="368" text-anchor="middle" class="d-mono">/metrics · 웹훅</text>
+  <path d="M206 95 L266 110" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M206 205 L266 132" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M206 315 L266 156" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M440 125 L466 125" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M440 230 L466 230" class="d-line" marker-end="url(#ah)"/>
+  <path d="M500 260 V276 H354 V290" class="d-line" marker-end="url(#ah)"/>
+  <path d="M590 260 V290" class="d-line" marker-end="url(#ah)"/>
+  <text x="787" y="38" text-anchor="middle" class="d-title">사용자 · 연동</text>
+  <rect x="692" y="60" width="192" height="92" rx="10" class="d-accent"/>
+  <text x="788" y="88" text-anchor="middle" class="d-title">웹 브라우저</text>
+  <text x="788" y="112" text-anchor="middle" class="d-muted">모니터 · 매퍼 · 관계 · 태그</text>
+  <text x="788" y="132" text-anchor="middle" class="d-muted">알람 액션 · 3D 트윈 · 설정</text>
+  <rect x="692" y="182" width="192" height="70" rx="10" class="d-box"/>
+  <text x="788" y="212" text-anchor="middle" class="d-text">Grafana</text>
+  <text x="788" y="234" text-anchor="middle" class="d-muted">Prometheus · Loki 관측성</text>
+  <rect x="692" y="282" width="192" height="70" rx="10" class="d-box"/>
+  <text x="788" y="312" text-anchor="middle" class="d-text">외부 시스템</text>
+  <text x="788" y="334" text-anchor="middle" class="d-muted">알람 웹훅 (HTTP POST)</text>
+  <path d="M632 318 C 662 318, 662 106, 690 106" class="d-flow" marker-end="url(#ahc)"/>
+  <path d="M632 348 C 664 348, 664 217, 690 217" class="d-line" marker-end="url(#ah)"/>
+  <path d="M632 378 C 666 378, 666 317, 690 317" class="d-line" marker-end="url(#ah)"/>
+</svg>

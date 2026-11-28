@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. 알람 액션 — FieldMon 사용설명서</title>
+<meta name="description" content="태그의 경보 전이에 반응해 웹훅을 호출하거나 수동 태그에 값을 쓰는 규칙 만들기">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html" class="active" aria-current="page">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="8-알람-액션">8. 알람 액션</h1>
+<p><strong>알람 액션</strong> 은 태그 상태가 바뀌는 순간(예: 정상 → 경보)을 감지해 <strong>자동으로 무언가를 실행</strong> 하는 기능입니다.</p>
+<ul>
+<li><strong>웹훅 (webhook)</strong> — 외부 시스템(알림 서버, MES, 자동화 도구)에 HTTP 로 알립니다.</li>
+<li><strong>태그 쓰기 (set_tag)</strong> — 수동 입력 태그에 값을 씁니다. 예: 경보가 나면 <code>라인 인터락</code> 태그를 1 로.</li>
+</ul>
+<figure><img alt="알람 액션 화면" src="assets/img/alarms.png" loading="lazy"><figcaption>위: 규칙 목록 · 왼쪽 아래: 알람 이력 · 오른쪽 아래: 액션 이력</figcaption></figure>
+<h2 id="규칙-목록">규칙 목록</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>열</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>활성</strong></td>
+<td>스위치로 규칙을 켜고 끕니다. 꺼진 규칙은 실행되지 않습니다</td>
+</tr>
+<tr>
+<td><strong>이름</strong></td>
+<td>규칙 이름과 설명</td>
+</tr>
+<tr>
+<td><strong>소스 태그</strong></td>
+<td>상태 변화를 지켜볼 태그</td>
+</tr>
+<tr>
+<td><strong>트리거</strong></td>
+<td>어떤 변화에 반응할지 (<code>alarm</code> · <code>warning</code> · <code>recovered</code> · <code>any</code>)</td>
+</tr>
+<tr>
+<td><strong>액션</strong></td>
+<td>웹훅이면 URL, 태그 쓰기면 <code>태그 #번호 ← 값</code></td>
+</tr>
+<tr>
+<td><strong>쿨다운</strong></td>
+<td>한 번 실행한 뒤 다시 실행하지 않는 시간</td>
+</tr>
+<tr>
+<td><strong>마지막 발화</strong></td>
+<td>마지막으로 실행된 시각과 결과 (<code>ok …</code> 초록 / <code>error …</code> 빨강)</td>
+</tr>
+<tr>
+<td><strong>조작</strong></td>
+<td>🧪 테스트 발화 · ✎ 수정 · 🗑 삭제</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="규칙-만들기">규칙 만들기</h2>
+<p><strong>+ 규칙 추가</strong> 를 누릅니다.</p>
+<figure><img alt="알람 규칙 추가 창" class="narrow" src="assets/img/alarm-rule-form.png" loading="lazy"><figcaption>소스 태그 · 트리거 · 액션 · 쿨다운</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>규칙 이름</strong> (필수)</td>
+<td>예: <code>베어링 온도 고온 알람 → 라인 정지</code>. 규칙 이름은 서로 달라야 합니다</td>
+</tr>
+<tr>
+<td><strong>설명</strong></td>
+<td>선택</td>
+</tr>
+<tr>
+<td><strong>소스 태그</strong> (필수)</td>
+<td>상태를 지켜볼 태그. 태그에 경고·경보 기준이 설정되어 있어야 의미가 있습니다 (<a href="tags.html#경고-경보-판정">7장</a>)</td>
+</tr>
+<tr>
+<td><strong>트리거</strong> (필수)</td>
+<td>아래 표</td>
+</tr>
+<tr>
+<td><strong>액션</strong> (필수)</td>
+<td><code>webhook — HTTP POST</code> 또는 <code>set_tag — 수동 태그에 값 쓰기</code></td>
+</tr>
+<tr>
+<td><strong>쿨다운 (초)</strong></td>
+<td>기본 60. <code>0</code> 이면 제한 없이 매번 실행</td>
+</tr>
+<tr>
+<td><strong>웹훅 URL</strong></td>
+<td>웹훅일 때. <code>http://</code> 또는 <code>https://</code> 로 시작</td>
+</tr>
+<tr>
+<td><strong>대상 태그 (수동) · 쓸 값</strong></td>
+<td>태그 쓰기일 때. 대상은 <strong>수동 입력 태그</strong> 여야 하고, 값은 숫자(기본 1)</td>
+</tr>
+<tr>
+<td><strong>규칙 활성화</strong></td>
+<td>체크를 풀면 저장만 하고 실행하지 않습니다</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="트리거-종류">트리거 종류</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>트리거</th>
+<th>반응하는 변화</th>
+<th>쓰임새</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>알람 진입 (→ alarm)</strong></td>
+<td>정상 또는 경고 → <strong>경보</strong></td>
+<td>가장 흔한 용도. 심각한 상황에서만</td>
+</tr>
+<tr>
+<td><strong>경고 이상 진입 (normal → warning/alarm)</strong></td>
+<td><strong>정상</strong> 에서 경고나 경보로 나빠지는 순간</td>
+<td>조기 경보. 경고 → 경보 단계 상승에는 반응하지 않음</td>
+</tr>
+<tr>
+<td><strong>복귀 (→ normal)</strong></td>
+<td>경고 또는 경보 → <strong>정상</strong></td>
+<td>해제 알림, 인터락 자동 해제</td>
+</tr>
+<tr>
+<td><strong>모든 전이</strong></td>
+<td>상태가 바뀔 때마다</td>
+<td>모든 변화를 외부 시스템에 기록</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition note">
+<p class="admonition-title">서버를 다시 켠 직후</p>
+<p>서버가 시작된 뒤 태그의 첫 상태는 <em>기준점</em> 으로만 기록하고 전이로 보지 않습니다.
+재시작할 때마다 경보가 새로 난 것처럼 액션이 실행되는 일을 막기 위해서입니다.</p>
+</div>
+<h3 id="액션-종류">액션 종류</h3>
+<p><strong>웹훅 (webhook)</strong></p>
+<p>전이가 일어나면 지정한 URL 로 아래 JSON 을 <code>POST</code> 합니다. 5초 안에 <code>2xx</code> 응답이 오면 성공(<code>ok (HTTP 200)</code>), 그렇지 않으면 실패(<code>error: …</code>)로 기록됩니다.</p>
+<pre><code class="language-json">{
+  &quot;event&quot;: &quot;tag_alarm&quot;,
+  &quot;rule&quot;: &quot;베어링 과열 → 라인 인터락&quot;,
+  &quot;tag&quot;: &quot;펌프A 베어링 온도&quot;,
+  &quot;from&quot;: &quot;warning&quot;,
+  &quot;to&quot;: &quot;alarm&quot;,
+  &quot;value&quot;: 86.2,
+  &quot;unit&quot;: &quot;℃&quot;,
+  &quot;ts&quot;: &quot;2026-11-28 22:53:17.123&quot;,
+  &quot;severity&quot;: &quot;alarm&quot;
+}
+</code></pre>
+<div class="admonition tip">
+<p class="admonition-title">메신저로 알림을 받으려면</p>
+<p>Slack · Teams 같은 메신저의 웹훅은 각자 정해진 형식의 메시지를 요구하므로 위 JSON 을 그대로 받지 못합니다.
+Node-RED · n8n 같은 자동화 도구나 사내 알림 서버가 FieldMon 웹훅을 받아 메신저 형식으로 바꿔 보내도록 구성하세요.</p>
+</div>
+<p><strong>태그 쓰기 (set_tag)</strong></p>
+<p>대상 수동 태그에 <strong>쓸 값</strong> 을 기록합니다. 결과는 <code>ok (태그 '라인 인터락' ← 1.0)</code> 처럼 남습니다.</p>
+<ul>
+<li>대상은 <strong>수동 입력</strong> 태그만 가능합니다 (측정값 태그를 덮어쓸 수 없습니다).</li>
+<li>규칙의 소스 태그 자신에게는 쓸 수 없습니다.</li>
+<li>대상 태그를 참조하는 수식 태그와 그 태그의 경보 판정이 즉시 갱신됩니다. 따라서 <em>태그 쓰기 → 다른 규칙 실행</em> 으로 이어지는 연쇄 동작도 만들 수 있습니다.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">인터락 해제는 사람이</p>
+<p>태그 쓰기로 건 인터락은 자동으로 풀리지 않습니다. 운전원이 상황을 확인한 뒤 <a href="tags.html#수동-입력-태그-값-설정">값 설정</a>으로 <code>0</code> 을 넣거나,
+<code>복귀</code> 트리거 규칙으로 해제하도록 설계하세요.</p>
+</div>
+<h3 id="쿨다운">쿨다운</h3>
+<p>같은 규칙이 실행된 뒤 쿨다운 시간 동안은 다시 전이가 일어나도 실행하지 않습니다. 값이 경보 경계에서 오르내릴 때
+웹훅이 폭주하는 것을 막습니다. 쿨다운은 서버 메모리에서 관리되므로 서버를 다시 켜면 초기화되고, 첫 실행은 항상 허용됩니다.</p>
+<h2 id="테스트-발화">테스트 발화</h2>
+<p>규칙 행의 🧪 를 누르면 전이를 기다리지 않고 <strong>지금 바로</strong> 액션을 실행합니다. 쿨다운을 무시하며, 액션 이력에 <code>(test)</code> 표시와 함께 남습니다.
+웹훅 주소가 맞는지, 대상 태그에 값이 써지는지 확인할 때 씁니다.</p>
+<h2 id="알람-이력-액션-이력">알람 이력 · 액션 이력</h2>
+<ul>
+<li><strong>알람 이력</strong> — 모든 태그의 상태 전이를 시각 · 태그 · <code>이전 → 이후</code> · 그때 값으로 기록합니다. 규칙이 없어도 기록됩니다.</li>
+<li><strong>액션 이력</strong> — 규칙이 실행될 때마다 시각 · 규칙 · 결과를 기록합니다. 실패한 웹훅도 원인(<code>error: 연결 거부</code> 등)과 함께 남습니다.</li>
+<li>두 이력 모두 태그 이력과 같은 기간(기본 7일) 보관 후 자동으로 지워집니다. 오른쪽 위 ⟳ 로 다시 불러옵니다.</li>
+</ul>
+<h2 id="삭제와-연쇄-삭제">삭제와 연쇄 삭제</h2>
+<p>규칙의 🗑 로 삭제합니다. 규칙의 <strong>소스 태그를 삭제하면 그 규칙도 함께 지워집니다.</strong> 이력은 남습니다.</p>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="tags.html"><small>이전</small>7. 태그</a><a class="next" href="twin.html"><small>다음</small>9. 3D 디지털 트윈</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#규칙-목록">규칙 목록</a></li><li><a href="#규칙-만들기">규칙 만들기</a><ul><li><a href="#트리거-종류">트리거 종류</a></li><li><a href="#액션-종류">액션 종류</a></li><li><a href="#쿨다운">쿨다운</a></li></ul></li><li><a href="#테스트-발화">테스트 발화</a></li><li><a href="#알람-이력-액션-이력">알람 이력 · 액션 이력</a></li><li><a href="#삭제와-연쇄-삭제">삭제와 연쇄 삭제</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

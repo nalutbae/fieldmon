@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FieldMon 사용설명서</title>
+<meta name="description" content="FieldMon 산업용 필드버스 모니터링 프레임워크 사용설명서 — 설치부터 화면별 사용법, 현장 장비 연결, 운영까지">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html" class="active" aria-current="page">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="fieldmon-사용설명서">FieldMon 사용설명서</h1>
+<p class="lead">FieldMon 은 RS-485 · Modbus RTU · Modbus TCP 로 연결된 현장 설비의 값을 한 화면에 모아 보여 주고,
+태그 · 알람 · 3D 디지털 트윈으로 운영하도록 돕는 웹 기반 모니터링 프레임워크입니다.
+이 설명서는 FieldMon 을 설치하고 현장 장비를 연결해 운영하는 엔지니어와 운전원을 위해 쓰였습니다.</p>
+
+<figure><img alt="FieldMon 라이브 모니터 화면" src="assets/img/monitor.png" loading="lazy"><figcaption>라이브 모니터 — 기기별 실측값과 경보, 수신 프레임을 실시간으로 보여 줍니다.</figcaption></figure>
+<h2 id="어디서부터-읽을까요">어디서부터 읽을까요?</h2>
+<div class="cards">
+<a class="card" href="overview.html"><strong>처음이라면</strong><span>FieldMon 이 무엇을 하는지, 화면이 어떻게 구성되는지 먼저 살펴보세요.</span></a>
+<a class="card" href="install.html"><strong>설치하기</strong><span>Docker 한 줄로 실행하거나, PC 에 직접 설치합니다.</span></a>
+<a class="card" href="quickstart.html"><strong>10분 따라하기</strong><span>시뮬레이터로 기기 추가부터 알람 규칙까지 한 바퀴 돌아봅니다.</span></a>
+<a class="card" href="field-connection.html"><strong>현장 장비 연결</strong><span>Modbus 주소를 포인트로 옮기는 법과 바이트 순서 찾는 법.</span></a>
+<a class="card" href="troubleshooting.html"><strong>문제가 생겼다면</strong><span>증상별로 원인과 해결 방법을 정리했습니다.</span></a>
+<a class="card" href="download/FieldMon_UserManual_KO_v1.0.pdf"><strong>PDF 로 받기</strong><span>인쇄하거나 현장에 배포할 수 있는 PDF 판입니다.</span></a>
+</div>
+
+<h2 id="설명서-구성">설명서 구성</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>부분</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>시작하기</strong></td>
+<td><a href="overview.html">소개</a> · <a href="install.html">설치와 실행</a> · <a href="quickstart.html">빠른 시작</a></td>
+</tr>
+<tr>
+<td><strong>화면별 사용법</strong></td>
+<td><a href="monitor.html">라이브 모니터</a> · <a href="devices.html">기기·데이터 매퍼</a> · <a href="relations.html">관계 빌더</a> · <a href="tags.html">태그</a> · <a href="alarms.html">알람 액션</a> · <a href="twin.html">3D 디지털 트윈</a> · <a href="settings.html">통신 설정·DB 관리</a></td>
+</tr>
+<tr>
+<td><strong>현장 적용</strong></td>
+<td><a href="field-connection.html">현장 장비 연결</a> · <a href="operations.html">운영과 유지보수</a></td>
+</tr>
+<tr>
+<td><strong>참고</strong></td>
+<td><a href="troubleshooting.html">문제 해결</a> · <a href="appendix.html">부록</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="표기-규칙">표기 규칙</h2>
+<ul>
+<li>화면의 버튼·메뉴 이름은 <strong>굵게</strong> 씁니다. 예: <strong>기기 추가</strong>, <strong>설정 저장</strong></li>
+<li>입력하거나 화면에 나타나는 값은 <code>고정폭 글꼴</code>로 씁니다. 예: <code>ABCD</code>, <code>/dev/ttyUSB0</code></li>
+<li>키보드 키는 <kbd>Esc</kbd> 처럼 표시합니다.</li>
+<li>주의가 필요한 내용은 아래와 같은 상자로 강조합니다.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">참고</p>
+<p>알아 두면 좋은 내용입니다.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">주의</p>
+<p>잘못 다루면 데이터가 지워지거나 설비 운전에 영향을 줄 수 있는 내용입니다.</p>
+</div>
+<div class="admonition tip">
+<p class="admonition-title">이 사이트 사용법</p>
+<p>오른쪽 위 검색창(단축키 <kbd>/</kbd>)으로 설명서 전체를 검색할 수 있습니다.
+그림을 누르면 크게 볼 수 있고, ◐ 버튼으로 밝게/어둡게 화면을 바꿀 수 있습니다.
+인터넷이 없는 PC 에서도 <code>docs/index.html</code> 파일을 열면 그대로 동작합니다.</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><span></span><a class="next" href="overview.html"><small>다음</small>1. 소개</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#어디서부터-읽을까요">어디서부터 읽을까요?</a></li><li><a href="#설명서-구성">설명서 구성</a></li><li><a href="#표기-규칙">표기 규칙</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

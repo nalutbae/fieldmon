@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. 기기·데이터 매퍼 — FieldMon 사용설명서</title>
+<meta name="description" content="기기 등록, 데이터 포인트 정의(타입·바이트 순서·비트·스케일), 바이트 테스터 사용법">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html" class="active" aria-current="page">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-11-28</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="5-기기데이터-매퍼">5. 기기·데이터 매퍼</h1>
+<p><strong>Devices</strong> 화면에서는 어떤 기기가 연결되어 있고(기기), 그 기기가 보내는 데이터의 어디에 어떤 값이 있는지(데이터 포인트)를 정의합니다.
+FieldMon 이 원시 바이트를 공학 단위 값으로 바꾸는 규칙이 모두 여기서 정해집니다.</p>
+<figure><img alt="기기·데이터 매퍼" src="assets/img/devices.png" loading="lazy"><figcaption>왼쪽 기기 목록, 오른쪽 위 데이터 포인트 표, 오른쪽 아래 바이트 테스터</figcaption></figure>
+<p>화면 맨 위에는 등록된 기기 수 · 포인트 수 · 선택한 기기가 표시되고, <strong>새로고침</strong> 으로 목록을 다시 불러옵니다.</p>
+<h2 id="기기">기기</h2>
+<h3 id="기기-목록">기기 목록</h3>
+<p>등록된 기기가 슬레이브 주소 순으로 나옵니다. 각 줄에 상태 표시등(온라인 초록 / 오프라인 회색), 이름, <code>#주소</code>, 설명, 포인트 수가 보입니다.
+기기를 누르면 오른쪽에 그 기기의 포인트가 나타납니다. 줄에 마우스를 올리면 ✎(기기 수정) · 🗑(기기 삭제) 버튼이 보입니다.</p>
+<h3 id="기기-추가-수정">기기 추가 · 수정</h3>
+<p><strong>+ 기기 추가</strong> 또는 ✎ 를 누르면 기기 창이 열립니다.</p>
+<figure><img alt="기기 수정 창" class="narrow" src="assets/img/device-form.png" loading="lazy"><figcaption>기기 기본 정보, 3D 좌표, Modbus 폴링 설정</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>슬레이브 주소</strong> (필수)</td>
+<td>1~247. 통신에서 기기를 구분하는 번호(국번)입니다. Modbus TCP 에서는 <em>unit id</em> 로 쓰입니다. 다른 기기와 겹치면 저장되지 않습니다</td>
+</tr>
+<tr>
+<td><strong>메시 그룹</strong></td>
+<td>3D 트윈에서 기기 모양 그룹을 나타내는 ID. 보통 <code>box</code> 그대로 둡니다</td>
+</tr>
+<tr>
+<td><strong>기기 이름</strong> (필수)</td>
+<td>화면에 표시될 이름</td>
+</tr>
+<tr>
+<td><strong>설명</strong></td>
+<td>설치 위치 · 역할 등</td>
+</tr>
+<tr>
+<td><strong>3D 좌표 X / Y / Z</strong></td>
+<td><a href="twin.html">3D 디지털 트윈</a>에서 기기가 놓일 위치. X·Y 가 바닥 평면, Z 가 높이입니다 (예제 데이터는 4 간격 격자)</td>
+</tr>
+<tr>
+<td><strong>Modbus 폴링 — 기능 코드</strong></td>
+<td>Modbus 로 읽을 영역. <code>03 Holding Registers</code>(기본) · <code>04 Input Registers</code> · <code>01 Coils</code> · <code>02 Discrete Inputs</code></td>
+</tr>
+<tr>
+<td><strong>Modbus 폴링 — 시작 주소</strong></td>
+<td>읽기 시작할 주소 (0 기반). 장비 설명서의 <code>40001</code> 은 <code>0</code>, <code>40101</code> 은 <code>100</code> 입니다</td>
+</tr>
+<tr>
+<td><strong>Modbus 폴링 — 레지스터 수 / 코일 수</strong></td>
+<td>한 번에 읽을 개수. <strong>비우면 포인트 정의로 자동 계산</strong> 합니다 (권장). 기능 코드 03·04 는 최대 125, 01·02 는 최대 2000</td>
+</tr>
+</tbody>
+</table></div>
+<p>Modbus 폴링 설정은 통신 프로토콜이 Modbus RTU/TCP 일 때만 쓰입니다. 창의 오른쪽 위에 현재 프로토콜에서 쓰이는지 표시됩니다.
+Modbus 주소 정하는 법은 <a href="field-connection.html#modbus-주소를-포인트로-옮기기">11장</a>에서 예제로 설명합니다.</p>
+<h3 id="기기-삭제">기기 삭제</h3>
+<p>🗑 를 누르면 확인 창이 뜹니다. <strong>기기를 지우면 그 기기의 데이터 포인트와, 그 포인트를 쓰는 관계가 함께 지워집니다.</strong>
+그 포인트에 연결된 태그는 지워지지 않고 <code>미연결</code> 상태가 됩니다 — 같은 주소·이름의 포인트를 다시 만들면 자동으로 다시 연결됩니다.</p>
+<h2 id="데이터-포인트">데이터 포인트</h2>
+<h3 id="포인트-표">포인트 표</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>열</th>
+<th>의미</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>이름</strong></td>
+<td>포인트 이름</td>
+</tr>
+<tr>
+<td><strong>BYTE</strong></td>
+<td>시작 바이트 (페이로드 기준)</td>
+</tr>
+<tr>
+<td><strong>LEN</strong></td>
+<td>바이트 길이</td>
+</tr>
+<tr>
+<td><strong>TYPE</strong></td>
+<td>데이터 타입. 2바이트 이상 타입은 옆에 바이트 순서(<code>DCBA</code> 등), 비트를 지정했으면 <code>bit N</code> 이 붙습니다</td>
+</tr>
+<tr>
+<td><strong>SCALE · 단위</strong></td>
+<td>배율과 단위</td>
+</tr>
+<tr>
+<td><strong>알람 하한 · 상한</strong></td>
+<td>이 범위를 벗어나면 모니터 카드에 경보로 표시</td>
+</tr>
+<tr>
+<td><strong>현재값</strong></td>
+<td>실시간 값</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="포인트-추가-수정">포인트 추가 · 수정</h3>
+<p><strong>+ 포인트 추가</strong> 또는 표의 ✎ 를 누릅니다.</p>
+<figure><img alt="포인트 수정 창" class="narrow" src="assets/img/point-form.png" loading="lazy"><figcaption>시작 바이트, 타입, 바이트 순서, 비트, 스케일, 알람 범위</figcaption></figure>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>포인트 이름</strong> (필수)</td>
+<td>같은 기기 안에서 알아보기 쉬운 이름. 태그가 <em>기기 주소 + 포인트 이름</em> 으로 연결되므로 함부로 바꾸지 않는 것이 좋습니다</td>
+</tr>
+<tr>
+<td><strong>시작 바이트</strong> (필수)</td>
+<td>페이로드에서 값이 시작하는 위치 (0부터). 헤더와 CRC 는 세지 않습니다</td>
+</tr>
+<tr>
+<td><strong>바이트 길이</strong></td>
+<td>데이터 타입에 따라 자동으로 정해집니다 (아래 표)</td>
+</tr>
+<tr>
+<td><strong>데이터 타입</strong> (필수)</td>
+<td>값의 형식</td>
+</tr>
+<tr>
+<td><strong>바이트 순서</strong></td>
+<td>여러 바이트로 된 값의 바이트 배열 방식. 1바이트 타입은 영향이 없어 선택할 수 없습니다</td>
+</tr>
+<tr>
+<td><strong>비트 (bit_index)</strong></td>
+<td>비우면 값 전체를 읽고, 숫자를 넣으면 그 비트(0 = 가장 낮은 비트)만 0/1 로 읽습니다. FLOAT32 에는 쓸 수 없습니다</td>
+</tr>
+<tr>
+<td><strong>스케일</strong></td>
+<td>실측값 = 원시값 × 스케일. 예: 원시값 <code>125</code>, 스케일 <code>0.1</code> → <code>12.5</code>. <code>0</code> 은 쓸 수 없습니다</td>
+</tr>
+<tr>
+<td><strong>단위</strong></td>
+<td>표시 단위 (bar, ℃, A …)</td>
+</tr>
+<tr>
+<td><strong>알람 하한 / 상한</strong></td>
+<td>비우면 해당 방향 경보를 쓰지 않습니다. 하한이 상한보다 클 수 없습니다</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>데이터 타입과 길이</strong></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>타입</th>
+<th>길이</th>
+<th>값 범위</th>
+<th>주 용도</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BIT</code></td>
+<td>1</td>
+<td>0 / 1</td>
+<td>접점 · 상태 (bit_index 없이 쓰면 "바이트가 0이 아니면 1")</td>
+</tr>
+<tr>
+<td><code>UINT8</code> / <code>INT8</code></td>
+<td>1</td>
+<td>0~255 / −128~127</td>
+<td>작은 정수</td>
+</tr>
+<tr>
+<td><code>UINT16</code> / <code>INT16</code></td>
+<td>2</td>
+<td>0~65535 / −32768~32767</td>
+<td>대부분의 Modbus 레지스터 값</td>
+</tr>
+<tr>
+<td><code>UINT32</code> / <code>INT32</code></td>
+<td>4</td>
+<td>0~약 42억 / ±약 21억</td>
+<td>적산 카운터 · 전력량</td>
+</tr>
+<tr>
+<td><code>FLOAT32</code></td>
+<td>4</td>
+<td>실수 (IEEE 754)</td>
+<td>유량 · 전력 등 소수 값</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition warning">
+<p class="admonition-title">페이로드 범위</p>
+<p>시작 바이트 + 길이는 <strong>255</strong> 를 넘을 수 없습니다. Modbus 에서는 한 번에 읽는 범위(레지스터 125개 = 250바이트) 안에 있어야 값이 들어옵니다.</p>
+</div>
+<h3 id="바이트-순서">바이트 순서</h3>
+<p>2바이트 이상인 값은 장비마다 바이트를 보내는 순서가 다릅니다. 32비트 값의 바이트를 가장 큰 자리부터 A B C D 라고 할 때:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>바이트 순서</th>
+<th>보내는 순서</th>
+<th>쓰는 곳</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ABCD</code> 빅 엔디언</td>
+<td>A B C D</td>
+<td><strong>Modbus 표준.</strong> 대부분의 Modbus 장비</td>
+</tr>
+<tr>
+<td><code>CDAB</code> 워드 스왑</td>
+<td>C D A B</td>
+<td>32비트 값을 하위 워드부터 보내는 PLC·계측기 (FLOAT 에서 흔함)</td>
+</tr>
+<tr>
+<td><code>BADC</code> 바이트 스왑</td>
+<td>B A D C</td>
+<td>워드 안의 바이트만 뒤집힌 장비</td>
+</tr>
+<tr>
+<td><code>DCBA</code> 리틀 엔디언</td>
+<td>D C B A</td>
+<td>FieldMon 자체 프레임 장비 (기본값)</td>
+</tr>
+</tbody>
+</table></div>
+<p>16비트 값은 워드 안의 순서만 의미가 있어 <code>ABCD</code>·<code>CDAB</code> 는 같은 결과(빅 엔디언), <code>DCBA</code>·<code>BADC</code> 는 같은 결과(리틀 엔디언)입니다.
+장비 설명서에 순서가 없으면 <a href="#바이트-테스터">바이트 테스터</a>로 네 가지를 바꿔 보며 말이 되는 값을 찾으세요.</p>
+<h3 id="비트-읽기-bit_index">비트 읽기 (bit_index)</h3>
+<p>장비가 여러 상태를 한 레지스터(상태 워드)의 비트로 보내는 경우가 많습니다. 예를 들어 레지스터 값 <code>0x0201</code> 은 비트 0 과 비트 9 가 켜진 상태입니다.</p>
+<ul>
+<li>같은 시작 바이트 · 같은 타입(<code>UINT16</code>)으로 포인트를 여러 개 만들고, <code>bit_index</code> 만 다르게 지정합니다. 예: <code>운전</code>(비트 9), <code>고장</code>(비트 0)</li>
+<li>비트 포인트는 같은 바이트를 공유해도 됩니다.</li>
+<li>Modbus 코일(기능 코드 01·02)은 8개씩 한 바이트에 들어 있으므로, 코일 n 은 시작 바이트 <code>n ÷ 8</code>, 비트 <code>n mod 8</code> 인 <code>BIT</code> 포인트로 읽습니다.</li>
+</ul>
+<h3 id="포인트-삭제">포인트 삭제</h3>
+<p>표의 🗑 를 누릅니다. 이 포인트를 쓰는 관계도 함께 지워지고, 연결된 태그는 <code>미연결</code> 이 됩니다.</p>
+<h2 id="바이트-테스터">바이트 테스터</h2>
+<p>바이트 테스터는 실제로 받은 프레임을 바이트 단위로 펼쳐 보여 주는 도구입니다. 포인트 위치를 찾거나, 값이 이상할 때 해석 규칙을 점검할 때 씁니다.</p>
+<figure><img alt="바이트 테스터" src="assets/img/byte-tester.png" loading="lazy"><figcaption>프레임 구조 · 페이로드 바이트 · 타입별 미리보기</figcaption></figure>
+<ol>
+<li>오른쪽 위 목록에서 <strong>최근 수신 로그</strong> 를 고릅니다. 선택한 기기의 로그가 맨 앞에 나옵니다. <strong>새로고침</strong> 으로 최신 로그를 다시 불러옵니다.</li>
+<li><strong>프레임 구조</strong> 에 프레임 형식(FieldMon 프레임 / Modbus RTU / Modbus TCP — 자동 판별), 슬레이브 주소, 기능 코드, 페이로드 길이, CRC 검사 결과가 표시됩니다.</li>
+<li><strong>헤더 · 페이로드 · CRC</strong> 가 줄로 나뉘어 보입니다. <strong>페이로드 바이트를 누르면</strong> 그 위치가 시작 바이트로 선택됩니다.</li>
+<li><strong>타입별 미리보기</strong> 표가 선택한 위치를 모든 데이터 타입으로 읽은 값을 보여 줍니다. 바이트 순서와 스케일을 바꿔 가며 장비 화면이나 현장 계기와 같은 값을 찾습니다.</li>
+<li>맞는 해석을 찾았으면 <strong>이 위치로 포인트 추가</strong> 를 누릅니다. 시작 바이트 · 타입 · 바이트 순서가 채워진 포인트 창이 열립니다.</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">바이트 순서 기본값</p>
+<p>Modbus 프레임이면 <code>ABCD</code>, FieldMon 프레임이면 <code>DCBA</code> 가 처음 선택됩니다. 직접 바꾸면 그 선택이 유지됩니다.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">CRC MISMATCH 가 보이면</p>
+<p>CRC 는 통신 중 데이터가 깨졌는지 검사하는 값입니다. 불일치가 자주 보이면 배선 · 종단 저항 · 통신 속도 설정을 점검하세요 (<a href="troubleshooting.html#값이-가끔-튀거나-crc-오류가-보인다">문제 해결</a>).</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="monitor.html"><small>이전</small>4. 라이브 모니터</a><a class="next" href="relations.html"><small>다음</small>6. 관계 빌더</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#기기">기기</a><ul><li><a href="#기기-목록">기기 목록</a></li><li><a href="#기기-추가-수정">기기 추가 · 수정</a></li><li><a href="#기기-삭제">기기 삭제</a></li></ul></li><li><a href="#데이터-포인트">데이터 포인트</a><ul><li><a href="#포인트-표">포인트 표</a></li><li><a href="#포인트-추가-수정">포인트 추가 · 수정</a></li><li><a href="#바이트-순서">바이트 순서</a></li><li><a href="#비트-읽기-bit_index">비트 읽기 (bit_index)</a></li><li><a href="#포인트-삭제">포인트 삭제</a></li></ul></li><li><a href="#바이트-테스터">바이트 테스터</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
