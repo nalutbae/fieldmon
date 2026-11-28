@@ -154,6 +154,10 @@ def extract_frames(buf: bytearray) -> tuple[list[bytes], bytearray]:
 
 
 class SerialReader:
+    """``fieldmon`` 프로토콜 드라이버 — 버스를 수동으로 듣는다 (폴링하지 않음)."""
+
+    protocol = "fieldmon"
+
     def __init__(self):
         self.enabled = False
         self.port: str | None = None
@@ -170,6 +174,7 @@ class SerialReader:
 
     def as_dict(self) -> dict:
         return {
+            "protocol": self.protocol,
             "available": _HAVE_SERIAL,
             "enabled": self.enabled,
             "port": self.port,
@@ -185,7 +190,11 @@ class SerialReader:
         }
 
     async def start(self, cfg: dict, on_frame):
-        """cfg: serial_configs 행 dict. 이미 떠 있으면 재시작한다."""
+        """cfg: serial_configs 행 dict. 이미 떠 있으면 재시작한다.
+
+        ``on_frame`` 은 콜러블 또는 ``DriverHooks`` (``hooks.on_frame`` 사용).
+        """
+        on_frame = getattr(on_frame, "on_frame", on_frame)
         await self.stop()
         self.enabled = True
         self.port = cfg["port"]

@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass
 
 from .codec import DATA_TYPE_BYTES, type_byte_length  # noqa: F401 — 하위 호환 재export
+from .codec import DEFAULT_BYTE_ORDER, max_bit_index, normalize_byte_order, reorder
 from .datasets.factory import SPIKE_SCENARIOS as _SPIKE_SCENARIOS
 from .datasets.factory import WAVE_TABLE
 from .wave import Wave  # noqa: F401 — 하위 호환 재export
@@ -70,51 +71,102 @@ def parse_frame(raw: bytes) -> tuple[int, bytes] | None:
     return addr, payload
 
 
-def decode_value(raw: bytes, data_type: str) -> float:
-    """바이트열 → 실측값. 미지원 타입이나 길이 불일치는 ValueError."""
+# data_type → (struct 포맷 문자, 정수 하한, 정수 상한). FLOAT32 는 범위 클램프 없음.
+_TYPE_FORMATS = {
+    "UINT8": ("B", 0, 255),
+    "INT8": ("b", -128, 127),
+    "INT16": ("h", -32768, 32767),
+    "UINT16": ("H", 0, 65535),
+    "INT32": ("i", -2147483648, 2147483647),
+    "UINT32": ("I", 0, 4294967295),
+    "FLOAT32": ("f", None, None),
+}
+
+
+def decode_value(raw: bytes, data_type: str, byte_order: str = DEFAULT_BYTE_ORDER,
+                 bit_index: int | None = None) -> float:
+    """바이트열 → 원시값. 미지원 타입이나 길이 불일치는 ValueError.
+
+    - ``byte_order`` : 와이어 바이트 순서 (ABCD/CDAB/BADC/DCBA, 기본 DCBA=리틀 엔디언)
+    - ``bit_index``  : 지정하면 정수 값의 해당 비트(0=LSB)만 0/1 로 돌려준다
+      (상태 워드·코일 읽기). BIT 타입은 bit_index 가 없으면 "바이트 ≠ 0" 이다.
+    """
     data_type = data_type.upper()
     need = type_byte_length(data_type)
     if len(raw) < need:
         raise ValueError(f"{data_type}: need {need} bytes, got {len(raw)}")
-    if data_type == "UINT8":
-        return float(struct.unpack("<B", raw)[0])
-    if data_type == "INT8":
-        return float(struct.unpack("<b", raw)[0])
-    if data_type == "INT16":
-        return float(struct.unpack("<h", raw)[0])
-    if data_type == "UINT16":
-        return float(struct.unpack("<H", raw)[0])
-    if data_type == "UINT32":
-        return float(struct.unpack("<I", raw)[0])
-    if data_type == "INT32":
-        return float(struct.unpack("<i", raw)[0])
-    if data_type == "FLOAT32":
-        return float(struct.unpack("<f", raw)[0])
+    big = reorder(bytes(raw[:need]), normalize_byte_order(byte_order))
+    if bit_index is not None:
+        limit = max_bit_index(data_type)
+        if limit is None or not (0 <= bit_index <= limit):
+            raise ValueError(f"{data_type}: bit_index {bit_index} 사용 불가")
+        return float((int.from_bytes(big, "big") >> bit_index) & 1)
     if data_type == "BIT":
-        return float(raw[0] != 0)
-    raise ValueError(f"unknown type {data_type}")
+        return float(big[0] != 0)
+    fmt = _TYPE_FORMATS.get(data_type)
+    if fmt is None:
+        raise ValueError(f"unknown type {data_type}")
+    return float(struct.unpack(">" + fmt[0], big)[0])
 
 
-def encode_value(value: float, data_type: str, scale: float) -> bytes:
+def encode_value(value: float, data_type: str, scale: float,
+                 byte_order: str = DEFAULT_BYTE_ORDER) -> bytes:
+    """실측값 → 와이어 바이트열 (decode_value 의 역). 정수 범위 밖이면 클램프한다."""
     raw = value / scale if scale else value
     data_type = data_type.upper()
-    if data_type == "UINT8":
-        return bytes([max(0, min(255, round(raw)))])
-    if data_type == "INT8":
-        return struct.pack("<b", max(-128, min(127, round(raw))))
-    if data_type == "INT16":
-        return struct.pack("<h", max(-32768, min(32767, round(raw))))
-    if data_type == "UINT16":
-        return struct.pack("<H", max(0, min(65535, round(raw))))
-    if data_type == "UINT32":
-        return struct.pack("<I", max(0, min(4294967295, round(raw))))
-    if data_type == "INT32":
-        return struct.pack("<i", max(-2147483648, min(2147483647, round(raw))))
-    if data_type == "FLOAT32":
-        return struct.pack("<f", raw)
     if data_type == "BIT":
         return bytes([1 if raw else 0])
-    raise ValueError(f"unknown type {data_type}")
+    fmt = _TYPE_FORMATS.get(data_type)
+    if fmt is None:
+        raise ValueError(f"unknown type {data_type}")
+    code, lo, hi = fmt
+    if lo is None:
+        big = struct.pack(">" + code, raw)
+    else:
+        big = struct.pack(">" + code, max(lo, min(hi, round(raw))))
+    return reorder(big, normalize_byte_order(byte_order))
+
+
+def encode_bit(existing: bytes, on: bool, data_type: str, bit_index: int,
+               byte_order: str = DEFAULT_BYTE_ORDER) -> bytes:
+    """기존 바이트열에서 bit_index 비트만 바꾼 결과 (같은 바이트를 공유하는 다른
+    비트 포인트를 덮어쓰지 않도록, 바이트 전체가 아니라 비트 하나만 갱신한다)."""
+    order = normalize_byte_order(byte_order)
+    big = reorder(bytes(existing), order)
+    n = int.from_bytes(big, "big")
+    n = n | (1 << bit_index) if on else n & ~(1 << bit_index)
+    return reorder(n.to_bytes(len(big), "big"), order)
+
+
+def assemble_payload(points: list[dict], value_of, on_error=None) -> bytes:
+    """포인트 정의대로 값을 인코딩해 페이로드(데이터 영역)를 조립한다.
+
+    내장 시뮬레이터와 가상 Modbus 슬레이브가 함께 쓴다. ``value_of(point) → 실측값``.
+    값 전체를 쓰는 포인트를 먼저 쓰고, 비트 포인트(bit_index)는 나중에 해당 비트만
+    갱신한다 — 같은 바이트를 공유하는 상태 워드·비트들이 서로를 덮어쓰지 않게.
+    포인트 하나의 인코딩 실패는 ``on_error(point, exc)`` 로 알리고 건너뛴다.
+    """
+    size = max((p["byte_index"] + p["byte_length"] for p in points), default=0)
+    payload = bytearray(size)
+    for p in sorted(points, key=lambda p: p.get("bit_index") is not None):
+        start, end = p["byte_index"], p["byte_index"] + p["byte_length"]
+        order = p.get("byte_order") or DEFAULT_BYTE_ORDER
+        try:
+            v = value_of(p)
+            if p.get("bit_index") is not None:
+                scale = p.get("scale") or 1.0
+                raw = encode_bit(payload[start:end], abs(v / scale) >= 0.5,
+                                 p["data_type"], p["bit_index"], order)
+            else:
+                raw = encode_value(v, p["data_type"], p["scale"], order)
+            if len(raw) != p["byte_length"]:
+                raise ValueError(f"바이트 길이 불일치: {len(raw)} != {p['byte_length']}")
+        except Exception as exc:
+            if on_error:
+                on_error(p, exc)
+            continue
+        payload[start:end] = raw
+    return bytes(payload)
 
 
 def compare(op: str, value: float, threshold: float) -> bool:

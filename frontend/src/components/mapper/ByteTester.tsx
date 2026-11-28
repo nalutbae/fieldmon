@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Binary, Check, ChevronRight, Hash, RefreshCw } from 'lucide-react'
-import { DATA_TYPES, DATA_TYPE_BYTES } from '../../types'
+import { BYTE_ORDERS, DATA_TYPES, DATA_TYPE_BYTES, PROTOCOL_LABEL } from '../../types'
+import type { ByteOrder, Protocol } from '../../types'
 import { useMapper } from '../../mapperStore'
-import { decodeValue, formatHexBytes, parseFrame } from '../../lib/bytes'
+import { decodeValue, defaultByteOrder, formatHexBytes, parseFrame } from '../../lib/bytes'
 import { formatNumber } from '../../lib/relations'
 
 /**
@@ -10,8 +11,11 @@ import { formatNumber } from '../../lib/relations'
  * 바이트를 클릭하면 그 위치로 새 datapoint 폼을 프리필한다.
  *
  * 중요: 백엔드의 `byte_index` 는 **페이로드 기준** 오프셋이다
- * (frame 전체가 아니라 STX·주소·기능코드·길이 헤더와 CRC 를 뺀 데이터 영역 기준).
+ * (frame 전체가 아니라 헤더와 CRC 를 뺀 데이터 영역 기준).
  * 따라서 헤더/CRC 영역은 클릭 대상이 아니며, 페이로드 바이트만 클릭 가능하다.
+ *
+ * 프레임 형식(FieldMon / Modbus RTU / Modbus TCP)은 자동 판별하고, 바이트 순서 기본값도
+ * 형식을 따른다 (Modbus → ABCD, FieldMon → DCBA). 직접 바꾸면 그 선택이 우선한다.
  */
 export function ByteTester({
   deviceId,
@@ -20,7 +24,13 @@ export function ByteTester({
   /** 선택된 기기 id — 이 기기의 로그를 목록 앞에 배치 */
   deviceId: number | null
   /** 바이트 클릭 시 호출 — 새 포인트 폼을 해당 오프셋으로 프리필 */
-  onPrefill: (prefill: { byte_index: number; byte_length: number; data_type: string; device_id?: number }) => void
+  onPrefill: (prefill: {
+    byte_index: number
+    byte_length: number
+    data_type: string
+    byte_order: ByteOrder
+    device_id?: number
+  }) => void
 }) {
   const logs = useMapper((s) => s.logs)
   const loadLogs = useMapper((s) => s.loadLogs)
@@ -29,6 +39,8 @@ export function ByteTester({
   const [byteIndex, setByteIndex] = useState(0)
   const [dataType, setDataType] = useState('UINT16')
   const [scale, setScale] = useState('1')
+  /** 사용자가 고른 바이트 순서 — null 이면 프레임 형식의 기본값을 따른다 */
+  const [orderOverride, setOrderOverride] = useState<ByteOrder | null>(null)
 
   // 선택한 기기의 로그를 앞에 오도록 정렬 (로그 목록은 최신순 고정).
   const ordered = useMemo(() => {
@@ -56,6 +68,7 @@ export function ByteTester({
   }, [selected])
 
   const naturalLength = DATA_TYPE_BYTES[dataType] ?? 2
+  const byteOrder: ByteOrder = orderOverride ?? defaultByteOrder(frame?.protocol)
 
   /** 선택 오프셋에서 타입별 원시 디코딩 값 (미러: engine.decode_value). */
   const previews = useMemo(() => {
@@ -63,7 +76,7 @@ export function ByteTester({
     return DATA_TYPES.map((t) => {
       const len = DATA_TYPE_BYTES[t] ?? 2
       const slice = frame.payload.slice(byteIndex, byteIndex + len)
-      const raw = decodeValue(slice, t)
+      const raw = decodeValue(slice, t, byteOrder)
       const s = Number(scale)
       const scaled = raw == null || !Number.isFinite(s) ? null : raw * s
       return {
@@ -74,7 +87,7 @@ export function ByteTester({
         fits: slice.length === len,
       }
     })
-  }, [frame, byteIndex, scale])
+  }, [frame, byteIndex, scale, byteOrder])
 
   const activePreview = previews.find((p) => p.type === dataType) ?? null
 
@@ -132,18 +145,28 @@ export function ByteTester({
             <div>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <span className="fm-label">프레임 구조</span>
+                {frame.protocol ? (
+                  <span className="rounded border border-fm-line bg-fm-panel-2 px-1.5 py-0.5 text-[9px] text-slate-300">
+                    {PROTOCOL_LABEL[frame.protocol]}
+                  </span>
+                ) : null}
                 <span className="font-mono text-[10px] text-slate-600">
-                  슬레이브 #{frame.slaveAddress} · 페이로드 {frame.payloadLength}B
+                  {frame.protocol === 'modbus_tcp' ? 'unit' : '슬레이브'} #{frame.slaveAddress} · FC
+                  {String(frame.functionCode).padStart(2, '0')} · 페이로드 {frame.payloadLength}B
                 </span>
-                <span
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
-                    frame.crcValid
-                      ? 'border-emerald-900/60 bg-emerald-500/10 text-emerald-300'
-                      : 'border-red-900/70 bg-red-500/10 text-red-300'
-                  }`}
-                >
-                  CRC {frame.crcValid ? 'OK' : 'MISMATCH'}
-                </span>
+                {frame.crc.length > 0 ? (
+                  <span
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
+                      frame.crcValid
+                        ? 'border-emerald-900/60 bg-emerald-500/10 text-emerald-300'
+                        : 'border-red-900/70 bg-red-500/10 text-red-300'
+                    }`}
+                  >
+                    CRC {frame.crcValid ? 'OK' : 'MISMATCH'}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[9px] text-slate-600">CRC 없음 (TCP)</span>
+                )}
               </div>
 
               <FrameStrip frame={frame} byteIndex={byteIndex} onSelect={setByteIndex} />
@@ -162,6 +185,19 @@ export function ByteTester({
                   {DATA_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t} ({DATA_TYPE_BYTES[t]}B)
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={byteOrder}
+                  onChange={(e) => setOrderOverride(e.target.value as ByteOrder)}
+                  className="rounded border border-fm-line bg-fm-panel-2 px-2 py-1 font-mono text-[11px] text-slate-300 focus:border-cyan-600 focus:outline-none"
+                  aria-label="바이트 순서"
+                  title="바이트 순서 — Modbus 표준 ABCD, 워드 스왑 CDAB, FieldMon 기본 DCBA"
+                >
+                  {BYTE_ORDERS.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
                     </option>
                   ))}
                 </select>
@@ -227,7 +263,7 @@ export function ByteTester({
             <div className="flex items-center justify-between gap-3 rounded border border-fm-line bg-fm-panel-2 px-2.5 py-2">
               <div className="min-w-0 text-[11px] text-slate-400">
                 <span className="font-mono text-cyan-300">
-                  byte_index {byteIndex} · {dataType} · {naturalLength}B
+                  byte_index {byteIndex} · {dataType} · {naturalLength}B{naturalLength > 1 ? ` · ${byteOrder}` : ''}
                 </span>
                 <span className="ml-2 text-slate-500">
                   {activePreview?.raw != null
@@ -243,6 +279,7 @@ export function ByteTester({
                     byte_index: byteIndex,
                     byte_length: naturalLength,
                     data_type: dataType,
+                    byte_order: byteOrder,
                     device_id: deviceId ?? undefined,
                   })
                 }
@@ -285,7 +322,7 @@ function FrameStrip({
         <span className="fm-label w-14 shrink-0 pt-1 text-right">헤더</span>
         <div className="flex flex-wrap gap-1">
           {frame.header.map((b, i) => (
-            <ByteCell key={`h${i}`} value={b} muted title={`프레임 오프셋 ${i} (STX/주소/기능코드/길이)`} />
+            <ByteCell key={`h${i}`} value={b} muted title={`프레임 오프셋 ${i} (${HEADER_FIELDS[frame.protocol ?? 'fieldmon']})`} />
           ))}
         </div>
       </div>
@@ -315,7 +352,9 @@ function FrameStrip({
 
       {/* CRC + 종단 */}
       <div className="flex items-start gap-2">
-        <span className="fm-label w-14 shrink-0 pt-1 text-right">CRC·종단</span>
+        <span className="fm-label w-14 shrink-0 pt-1 text-right">
+          {frame.trailer != null ? 'CRC·종단' : frame.crc.length > 0 ? 'CRC' : '—'}
+        </span>
         <div className="flex flex-wrap gap-1">
           {frame.crc.map((b, i) => (
             <ByteCell key={`c${i}`} value={b} muted title={`CRC 바이트 ${i}`} />
@@ -338,6 +377,13 @@ function FrameStrip({
       </div>
     </div>
   )
+}
+
+/** 프레임 형식별 헤더 구성 (툴팁 표시용). */
+const HEADER_FIELDS: Record<Protocol, string> = {
+  fieldmon: 'STX/주소/기능코드/길이',
+  modbus_rtu: '주소/기능코드/바이트 수',
+  modbus_tcp: 'MBAP 트랜잭션·프로토콜·길이·unit / 기능코드 / 바이트 수',
 }
 
 function ByteCell({ value, muted = false, title }: { value: number; muted?: boolean; title?: string }) {

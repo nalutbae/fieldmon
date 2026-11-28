@@ -25,7 +25,12 @@ CREATE TABLE IF NOT EXISTS serial_configs (
     stop_bits INTEGER NOT NULL DEFAULT 1,
     frame_timeout_ms INTEGER NOT NULL DEFAULT 50,
     simulator INTEGER NOT NULL DEFAULT 1,  -- 1 = 시뮬레이터 모드
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    protocol TEXT NOT NULL DEFAULT 'fieldmon',     -- fieldmon | modbus_rtu | modbus_tcp
+    tcp_host TEXT NOT NULL DEFAULT '127.0.0.1',    -- modbus_tcp 대상 (게이트웨이)
+    tcp_port INTEGER NOT NULL DEFAULT 502,
+    poll_interval_ms INTEGER NOT NULL DEFAULT 1000, -- 폴링 마스터 주기
+    response_timeout_ms INTEGER NOT NULL DEFAULT 500
 );
 
 CREATE TABLE IF NOT EXISTS devices (
@@ -37,7 +42,10 @@ CREATE TABLE IF NOT EXISTS devices (
     pos_y REAL NOT NULL DEFAULT 0.0,
     pos_z REAL NOT NULL DEFAULT 0.0,
     mesh_id TEXT DEFAULT 'box',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    mb_function INTEGER NOT NULL DEFAULT 3,        -- Modbus 폴링 기능 코드 (1/2/3/4)
+    mb_start INTEGER NOT NULL DEFAULT 0,           -- 폴링 시작 주소
+    mb_count INTEGER                               -- 폴링 개수 (NULL = 포인트 정의로 자동 계산)
 );
 
 CREATE TABLE IF NOT EXISTS data_points (
@@ -50,7 +58,9 @@ CREATE TABLE IF NOT EXISTS data_points (
     scale REAL NOT NULL DEFAULT 1.0,
     unit TEXT DEFAULT '',
     alarm_min REAL,
-    alarm_max REAL
+    alarm_max REAL,
+    byte_order TEXT NOT NULL DEFAULT 'DCBA',       -- ABCD | CDAB | BADC | DCBA (리틀 엔디언)
+    bit_index INTEGER                              -- 지정 시 정수 값의 해당 비트만 0/1 로 읽는다
 );
 CREATE INDEX IF NOT EXISTS idx_points_device ON data_points(device_id);
 
@@ -185,6 +195,7 @@ async def create_schema(db):
     await db.commit()
     await migrate_tags_expression(db)
     await migrate_tag_value_timestamps(db)
+    await migrate_protocol_columns(db)
 
 
 # ------------------------------------------------------------------
@@ -205,6 +216,44 @@ async def migrate_tags_expression(db) -> bool:
     await db.commit()
     print("[migrate] tags.expression 컬럼 추가", flush=True)
     return True
+
+
+#: 프로토콜 일반화(Modbus·바이트 순서·비트)로 추가된 컬럼 — 기존 DB 에 없으면 추가한다.
+#: 기본값이 기존 동작과 같아서 마이그레이션 후에도 수신 결과가 바뀌지 않는다
+#: (byte_order 기본 DCBA = 기존 리틀 엔디언, protocol 기본 fieldmon = 기존 수동 수신).
+PROTOCOL_COLUMNS = {
+    "serial_configs": {
+        "protocol": "TEXT NOT NULL DEFAULT 'fieldmon'",
+        "tcp_host": "TEXT NOT NULL DEFAULT '127.0.0.1'",
+        "tcp_port": "INTEGER NOT NULL DEFAULT 502",
+        "poll_interval_ms": "INTEGER NOT NULL DEFAULT 1000",
+        "response_timeout_ms": "INTEGER NOT NULL DEFAULT 500",
+    },
+    "devices": {
+        "mb_function": "INTEGER NOT NULL DEFAULT 3",
+        "mb_start": "INTEGER NOT NULL DEFAULT 0",
+        "mb_count": "INTEGER",
+    },
+    "data_points": {
+        "byte_order": "TEXT NOT NULL DEFAULT 'DCBA'",
+        "bit_index": "INTEGER",
+    },
+}
+
+
+async def migrate_protocol_columns(db) -> list[str]:
+    """누락된 프로토콜 관련 컬럼을 추가한다. 추가한 ``table.column`` 목록을 반환."""
+    added: list[str] = []
+    for table, columns in PROTOCOL_COLUMNS.items():
+        existing = {c[1] for c in await (await db.execute(f"PRAGMA table_info({table})")).fetchall()}
+        for name, ddl in columns.items():
+            if name not in existing:
+                await db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+                added.append(f"{table}.{name}")
+    if added:
+        await db.commit()
+        print(f"[migrate] 컬럼 추가: {', '.join(added)}", flush=True)
+    return added
 
 
 #: tag_values.ts 옛 포맷 — ISO 'T' 구분자.
@@ -331,10 +380,12 @@ async def seed_dataset(db, dataset: Dataset) -> None:
     """
     for dev in dataset.devices:
         await db.execute(
-            "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id)"
-            " VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id,"
+            " mb_function, mb_start, mb_count)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
             (dev.slave_address, dev.name, dev.description,
-             dev.pos_x, dev.pos_y, dev.pos_z, dev.mesh_id),
+             dev.pos_x, dev.pos_y, dev.pos_z, dev.mesh_id,
+             dev.mb_function, dev.mb_start, dev.mb_count),
         )
 
     # (slave, 포인트명) → data_points.id — 관계 연결에 쓴다
@@ -347,10 +398,11 @@ async def seed_dataset(db, dataset: Dataset) -> None:
         device_id = row[0]
         for p in points:
             cur = await db.execute(
-                "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
-                " VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit,"
+                " alarm_min, alarm_max, byte_order, bit_index)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (device_id, p.name, p.byte_index, p.byte_length, p.data_type,
-                 p.scale, p.unit, p.alarm_min, p.alarm_max),
+                 p.scale, p.unit, p.alarm_min, p.alarm_max, p.byte_order, p.bit_index),
             )
             point_ids[(slave, p.name)] = cur.lastrowid
 

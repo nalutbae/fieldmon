@@ -1,8 +1,13 @@
 # FieldMon — 산업용 필드버스 통합 모니터링 프레임워크
 
-RS-485 / RS-232 (EtherCAT 확장 가능) 산업 필드버스를 **한 화면에 모으는 관제 콘솔**.
+RS-485 / RS-232 / Ethernet 산업 필드버스를 **한 화면에 모으는 관제 콘솔**.
 FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 스냅샷,
 3D 디지털 트윈까지 포함한다.
+
+**프로토콜 드라이버** — 자체 프레임(수동 수신) · **Modbus RTU**(시리얼 폴링) ·
+**Modbus TCP**(네트워크 폴링)를 설정 하나로 전환한다. 포인트마다 바이트 순서
+(ABCD/CDAB/BADC/DCBA)와 비트 위치를 지정할 수 있어 일반 PLC·계측기를 그대로 붙일 수 있다
+([§4.7](#47-modbus-rtu--tcp-연결)).
 
 **실제 RS-485 어댑터 없이도 바로 동작한다** — 10대 공장 설비를 모사하는 내장
 시뮬레이터가 기본으로 켜져 있다.
@@ -21,8 +26,8 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 1. [스크린샷](#1-스크린샷)
 2. [기능 개요](#2-기능-개요)
 3. [아키텍처](#3-아키텍처)
-   - [3.1 백엔드](#31-백엔드) · [3.2 프론트엔드](#32-프론트엔드) · [3.3 DB](#33-db-스키마) · [3.4 프레임 포맷](#34-프레임-포맷) · [3.5 시뮬레이터](#35-시뮬레이터)
-4. [실행법](#4-실행법)
+   - [3.1 백엔드](#31-백엔드) · [3.2 프론트엔드](#32-프론트엔드) · [3.3 DB](#33-db-스키마) · [3.4 프레임 포맷](#34-프레임-포맷) · [3.5 시뮬레이터](#35-시뮬레이터) · [3.6 I/O 드라이버](#36-io-드라이버-프로토콜)
+4. [실행법](#4-실행법) — [4.7 Modbus RTU / TCP 연결](#47-modbus-rtu--tcp-연결)
 5. [관측성 (Prometheus · Loki · Grafana)](#5-관측성-prometheus--loki--grafana)
 6. [API 요약](#6-api-요약)
 7. [검증 스크립트](#7-검증-스크립트)
@@ -139,11 +144,15 @@ FastAPI + SQLite 백엔드, React + Vite 프론트엔드, WebSocket 실시간 �
 |---|---|
 | `backend/app/main.py` | 앱 수명주기, 기기/포인트 캐시, 패킷 처리 파이프라인, WS 브로드캐스트 |
 | `backend/app/routes.py` | REST 엔드포인트 + WebSocket 라우트 |
-| `backend/app/engine.py` | 프레임 포맷, CRC16(Modbus), 값 인코딩/디코딩, 관계 평가 |
-| `backend/app/db.py` | SQLite 스키마 5개 테이블 + 시드 데이터 |
+| `backend/app/engine.py` | 프레임 포맷, CRC16(Modbus), 값 인코딩/디코딩(바이트 순서·비트), 관계 평가 |
+| `backend/app/codec.py` | 데이터 타입 길이 · 바이트 순서(ABCD/CDAB/BADC/DCBA) 규칙 |
+| `backend/app/drivers/` | I/O 드라이버 — Modbus 코덱 · RTU/TCP 폴링 마스터 · 가상 슬레이브 (§3.6) |
+| `backend/app/serial_reader.py` | `fieldmon` 드라이버 — 자체 프레임 수동 수신 (길이 기반 조립) |
+| `backend/app/db.py` | SQLite 스키마 + 마이그레이션 + 데이터셋 시드 |
 
-**수신 파이프라인** — 프레임 수신 → `parse_frame()` (CRC 검증) → 포인트 디코딩 →
-경보 판정 → `telemetry_logs` 기록 → `evaluate_relations()` → WS 스냅샷 broadcast.
+**수신 파이프라인** — 드라이버가 프레임(또는 Modbus 응답)을 받음 → 검증(CRC 등) →
+`process_payload()` 에서 포인트 디코딩 → 경보 판정 → `telemetry_logs` 기록 →
+`evaluate_relations()` → WS 스냅샷 broadcast. 디코딩 이후 단계는 프로토콜과 무관하게 동일합니다.
 
 **타이밍** — 시뮬레이터는 **0.45초**마다 패킷을 만들고, WS 스냅샷은 **0.3초**마다 방송합니다.
 두 주기가 달라서 스냅샷 2회 차분만 보면 pps가 0 ↔ 3.3 으로 출렁입니다.
@@ -231,6 +240,21 @@ fsync 를 줄이고, 백업 같은 읽기가 쓰기를 막지 않게 하기 위�
 CRC 가 맞을 때만 프레임으로 확정합니다. 검증에 실패하면 시작 바이트 1개만 버리고
 재동기화하므로 뒤따르는 정상 프레임을 잃지 않습니다.
 
+**바이트 순서 (포인트별 `byte_order`)** — 32비트 값의 바이트를 최상위부터 A B C D 라 할 때 와이어에 실리는 순서.
+
+| 값 | 의미 | 주 사용처 |
+|---|---|---|
+| `ABCD` | 빅 엔디언 | **Modbus 표준** (레지스터 = 빅 엔디언, 상위 워드 먼저) |
+| `CDAB` | 워드 스왑 | 하위 워드를 먼저 보내는 PLC 의 FLOAT32/INT32 |
+| `BADC` | 바이트 스왑 | 워드 안 바이트만 뒤집힌 장비 |
+| `DCBA` | 리틀 엔디언 | FieldMon 자체 프레임 기본값 — **기존 데이터는 모두 DCBA 로 마이그레이션되어 동작이 바뀌지 않습니다** |
+
+16비트 값은 워드 안 순서만 의미가 있습니다(ABCD·CDAB → 빅, DCBA·BADC → 리틀). 1바이트 타입은 영향이 없습니다.
+
+**비트 추출 (`bit_index`)** — 정수 타입(BIT/INT8/UINT8/INT16/UINT16/INT32/UINT32)에 지정하면 디코딩한 정수의
+해당 비트(0 = LSB)만 0/1 로 읽습니다. 상태 워드의 비트별 포인트를 여러 개 만들 수 있고(같은 바이트 공유 허용),
+Modbus 코일 n 은 `byte_index = n ÷ 8`, `bit_index = n mod 8` 인 `BIT` 포인트로 읽습니다.
+
 ### 3.5 시뮬레이터
 
 - 10대 공장 설비(사출성형 펌프 A, 냉각팬 1호기, 공기 컴프레서 A, 컨베이어 드라이브,
@@ -254,6 +278,30 @@ CRC 가 맞을 때만 프레임으로 확정합니다. 검증에 실패하면 �
   `bytes_dropped`)와 WS 스냅샷의 `serial` 객체로 확인할 수 있습니다.
   `bytes_dropped` 는 재동기화로 버린 바이트 수 — 꾸준히 늘면 배선·종단저항·보드레이트를 점검하세요
 - `FIELDMON_SERIAL_PORT` 환경변수를 지정하면 DB의 포트를 덮어씁니다 (Docker 패스스루용)
+
+### 3.6 I/O 드라이버 (프로토콜)
+
+`serial_configs.protocol` 로 실수신 드라이버를 고릅니다 (Tab 5 → Communication).
+
+| protocol | 드라이버 | 전송 | 동작 |
+|---|---|---|---|
+| `fieldmon` (기본) | `SerialReader` | 시리얼 | 기기가 스스로 보내는 `7E…7E` 프레임을 **듣기만** 한다 |
+| `modbus_rtu` | `ModbusRtuMaster` | 시리얼 | 기기마다 읽기 요청을 보내고 응답을 받는 **폴링 마스터** |
+| `modbus_tcp` | `ModbusTcpMaster` | TCP | `tcp_host:tcp_port` 로 폴링 (unit id = 슬레이브 주소, 게이트웨이 1대 뒤 다수 기기 구성) |
+
+- 폴링 마스터는 **기기별 폴링 설정**(`mb_function` 01/02/03/04 · `mb_start` 시작 주소 · `mb_count` 개수)대로
+  매 주기(`poll_interval_ms`) 한 바퀴 읽습니다. `mb_count` 를 비우면 포인트 정의가 차지하는 범위로 자동 계산합니다.
+- 응답의 **데이터 영역이 곧 페이로드**이므로 포인트의 `byte_index` 는 폴링 시작 주소 기준 오프셋입니다
+  (레지스터 r → `(r − mb_start) × 2`).
+- 기기 한 대의 무응답(`response_timeout_ms`)·예외 응답은 그 기기만 실패로 집계하고 다음 기기로 넘어갑니다.
+  연결이 끊기면 지수 백오프로 재연결합니다. TCP 에서 이전 요청의 늦은 응답(다른 트랜잭션 ID)은 버립니다.
+- RTU 는 요청 사이에 t3.5(19200bps 초과는 1.75ms) 무신호 구간을 둡니다.
+- 폴링 중에는 온라인 판정 유예를 `max(8초, 폴링 주기 × 3)` 으로 늘립니다 (긴 주기에서 오프라인 깜빡임 방지).
+- 상태(`GET /api/serial/status`, WS `serial`): `protocol` · `status` · `polls_ok` · `polls_failed` · `timeouts` ·
+  `exceptions` · `cycle_ms` · `device_errors`(기기별 마지막 오류). 실패 사유는 Prometheus
+  `fieldmon_packet_errors_total{reason="timeout|modbus_exception|bad_response|connect_error"}` 로도 집계됩니다.
+- 새 프로토콜은 `app/drivers/base.py` 의 인터페이스(`start/stop/as_dict`)를 구현해 `app/drivers/__init__.py` 의
+  `DRIVERS` 에 등록하면 됩니다. 디코딩 이후 파이프라인은 그대로 재사용됩니다.
 
 ---
 
@@ -420,6 +468,37 @@ curl -X POST localhost:8080/api/db/load-dataset \
 
 ---
 
+### 4.7 Modbus RTU / TCP 연결
+
+**1) 기기 폴링 설정** — Tab 2 에서 기기마다 기능 코드 · 시작 주소(0 기반, 40001 → 0) · 개수(비우면 자동)를 지정합니다.
+
+**2) 포인트 정의** — `byte_index` 는 시작 주소 기준(레지스터당 2바이트). Modbus 장비는 보통 바이트 순서 `ABCD`,
+하위 워드를 먼저 보내는 장비의 32비트 값은 `CDAB`. 상태 워드의 비트는 `bit_index` 로 나눠 읽습니다.
+바이트 테스터는 Modbus RTU/TCP 응답 프레임도 자동 판별해 보여줍니다.
+
+**3) 프로토콜 전환** — Tab 5 → Communication 에서 Modbus RTU(포트·보드레이트·패리티) 또는 Modbus TCP(호스트·포트)를
+고르고 저장한 뒤 시뮬레이터를 끕니다. 하단 "드라이버 상태" 에 폴링 통계와 기기별 오류가 실시간으로 표시됩니다.
+
+```bash
+curl -X PUT localhost:8710/api/serial/config -H 'Content-Type: application/json' \
+     -d '{"protocol":"modbus_tcp","tcp_host":"192.168.0.10","tcp_port":502,"poll_interval_ms":1000}'
+curl -X POST localhost:8710/api/serial/simulator -H 'Content-Type: application/json' -d '{"enabled":false}'
+```
+
+**하드웨어 없이 시험하기** — 가상 Modbus TCP 슬레이브가 FieldMon 의 현재 기기·포인트 정의를 읽어
+(각 포인트의 바이트 순서·비트 그대로) 값을 응답합니다. 설정을 바꾸면 몇 초 안에 따라갑니다.
+
+```bash
+cd backend
+python scripts/modbus_slave_sim.py --port 5020          # FieldMon API 기본값 http://127.0.0.1:8710
+# 그다음 위 curl 로 tcp_host=127.0.0.1, tcp_port=5020 지정 + 시뮬레이터 OFF
+```
+
+> Docker 로 띄운 FieldMon 에서 호스트의 가상 슬레이브에 붙으려면 `tcp_host` 를 `host.docker.internal` 로 지정합니다.
+> 실 Modbus TCP 장비(502)에는 Docker 에서도 그대로 연결됩니다 — USB 패스스루가 필요 없습니다.
+
+---
+
 ## 5. 관측성 (Prometheus · Loki · Grafana)
 
 docker compose 스택에 관측성 서비스 3종 + 대시보드가 내장되어 있다.
@@ -510,20 +589,20 @@ docker compose up --build
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| `GET` | `/api/serial/config` | 현재 통신 설정 |
-| `PUT` | `/api/serial/config` | 설정 저장 (부분 갱신) |
+| `GET` | `/api/serial/config` | 현재 통신 설정 (`protocol` · 시리얼 · `tcp_host/tcp_port` · `poll_interval_ms` · `response_timeout_ms`) |
+| `PUT` | `/api/serial/config` | 설정 저장 (부분 갱신) — 저장 즉시 드라이버 재시작 |
 | `GET` | `/api/serial/ports` | OS 시리얼 포트 목록 |
 | `POST` | `/api/serial/simulator` | 시뮬레이터 ON/OFF — `{"enabled": true}` |
-| `GET` | `/api/serial/status` | 시리얼 리더 상태 (모드/포트/연결/프레임 수/마지막 오류) |
+| `GET` | `/api/serial/status` | 드라이버 상태 (프로토콜/연결/프레임·폴링 통계/기기별 오류/마지막 오류) |
 | `POST` | `/api/serial/inject` | 원시 패킷 수동 주입 (디버깅) |
 
 ### 기기 · 포인트 · 관계
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| `GET` `POST` | `/api/devices` | 기기 목록 / 생성 |
+| `GET` `POST` | `/api/devices` | 기기 목록 / 생성 (`mb_function` · `mb_start` · `mb_count`, 목록에는 자동 계산값 `mb_count_auto`) |
 | `PUT` `DELETE` | `/api/devices/{id}` | 기기 수정 / 삭제 (포인트·관계 cascade) |
-| `GET` `POST` | `/api/datapoints` | 포인트 목록(`?device_id=`) / 생성 |
+| `GET` `POST` | `/api/datapoints` | 포인트 목록(`?device_id=`) / 생성 (`byte_order` · `bit_index`) |
 | `PUT` `DELETE` | `/api/datapoints/{id}` | 포인트 수정 / 삭제 (관계 cascade) |
 | `GET` `POST` | `/api/relations` | 관계 목록 / 생성 |
 | `PUT` `DELETE` | `/api/relations/{id}` | 관계 수정 / 삭제 |
@@ -686,12 +765,14 @@ fieldmon/
 │   ├── app/
 │   │   ├── main.py               # 앱 수명주기 · 수신 파이프라인 · WS 브로드캐스트
 │   │   ├── routes.py             # REST + WebSocket 라우트 (+ /metrics)
-│   │   ├── engine.py             # 프레임 · CRC16 · 디코딩 · 관계 평가
+│   │   ├── engine.py             # 프레임 · CRC16 · 디코딩(바이트 순서·비트) · 관계 평가
+│   │   ├── codec.py              # 데이터 타입 길이 · 바이트 순서 규칙
+│   │   ├── drivers/              # I/O 드라이버 — modbus(코덱) · modbus_master(RTU/TCP) · modbus_slave(가상)
 │   │   ├── metrics.py            # Prometheus 지표 + 구조화 프레임 로그 (관측성)
-│   │   ├── serial_reader.py      # 실 RS-485/RS-232 읽기 (자동 재연결)
-│   │   └── db.py                 # SQLite 스키마 + 시드 데이터
-│   ├── scripts/                  # smoke_test · verify_runtime · ws_check · relation_check
-│   ├── tests/                    # test_engine.py · test_api.py · test_metrics.py
+│   │   ├── serial_reader.py      # fieldmon 드라이버 — 자체 프레임 수동 수신 (자동 재연결)
+│   │   └── db.py                 # SQLite 스키마 + 마이그레이션 + 시드 데이터
+│   ├── scripts/                  # smoke_test · verify_runtime · ws_check · modbus_slave_sim(가상 Modbus TCP 슬레이브)
+│   ├── tests/                    # test_engine · test_api · test_modbus · test_serial_reader · test_hardening …
 │   ├── requirements.txt          # 런타임 의존성
 │   ├── requirements-dev.txt      # 개발/테스트 의존성
 │   ├── README.md                 # 백엔드 전용 상세 문서

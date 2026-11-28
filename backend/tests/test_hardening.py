@@ -186,6 +186,38 @@ class TestStaleQuality(_AppCase):
         self.client.post("/api/db/load-dataset", json={"name": "factory", "confirm": True})
 
 
+class TestAlarmCooldownAfterBoot(_AppCase):
+    """재부팅 직후(monotonic 시계 < cooldown)에도 첫 알람 액션은 실행되어야 한다."""
+
+    def test_first_fire_is_not_blocked_by_low_uptime(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from app import alarms as alarms_mod
+
+        c = self.client
+        src = c.post("/api/tags", json={"name": "boot-src", "source": "manual", "alarm_high": 10.0}).json()["id"]
+        dst = c.post("/api/tags", json={"name": "boot-dst", "source": "manual"}).json()["id"]
+        r = c.post("/api/alarm-rules", json={
+            "name": "boot-rule", "tag_id": src, "trigger": "alarm", "action_type": "set_tag",
+            "action_target": str(dst), "action_payload": "1", "cooldown_s": 3600})
+        self.assertEqual(r.status_code, 200, r.text)
+        c.post(f"/api/tags/{src}/value", json={"value": 1.0})
+        time.sleep(0.6)   # 브로드캐스트 루프가 기준점(normal)을 잡을 시간
+
+        # 부팅 후 5초 된 장비를 흉내 낸다 — alarms 모듈의 시계만 바꾼다 (이벤트 루프는 그대로)
+        with mock.patch.object(alarms_mod, "time", SimpleNamespace(monotonic=lambda: 5.0)):
+            c.post(f"/api/tags/{src}/value", json={"value": 30.0})
+            deadline = time.time() + 5
+            value = None
+            while time.time() < deadline:
+                value = next(t["value"] for t in c.get("/api/tags").json()["tags"] if t["id"] == dst)
+                if value == 1.0:
+                    break
+                time.sleep(0.1)
+        self.assertEqual(value, 1.0)
+
+
 class TestStalePropagation(unittest.TestCase):
     """파생(수식) 태그는 입력 중 하나라도 stale 이면 stale 이 된다 (DB 불필요)."""
 

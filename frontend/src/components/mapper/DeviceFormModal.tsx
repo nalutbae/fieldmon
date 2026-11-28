@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DeviceRecord } from '../../types'
-import { createDevice, updateDevice } from '../../store'
+import { MODBUS_FUNCTIONS, isPollingProtocol } from '../../types'
+import { createDevice, updateDevice, useFieldMon } from '../../store'
 import { Field, FormActions, FormHint, inputCls } from '../Form'
 import { Modal } from '../Modal'
 
@@ -45,6 +46,12 @@ function DeviceForm({
   const [posY, setPosY] = useState(String(device?.pos_y ?? 0))
   const [posZ, setPosZ] = useState(String(device?.pos_z ?? 0))
   const [meshId, setMeshId] = useState(device?.mesh_id ?? 'box')
+  const [mbFunction, setMbFunction] = useState(device?.mb_function ?? 3)
+  const [mbStart, setMbStart] = useState(String(device?.mb_start ?? 0))
+  const [mbCount, setMbCount] = useState(device?.mb_count == null ? '' : String(device.mb_count))
+  // WS 스냅샷의 드라이버 상태 — 어느 탭에서 열어도 현재 프로토콜을 안다
+  const protocol = useFieldMon((s) => s.snapshot?.serial?.protocol)
+  const fnInfo = MODBUS_FUNCTIONS.find((f) => f.code === mbFunction) ?? MODBUS_FUNCTIONS[0]
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
@@ -72,6 +79,19 @@ function DeviceForm({
       if (!Number.isFinite(Number(value))) next[key] = '숫자여야 합니다'
     }
 
+    const start = Number(mbStart)
+    if (mbStart.trim() === '' || !Number.isInteger(start) || start < 0 || start > 65535) {
+      next.mb_start = '0~65535 범위의 정수여야 합니다'
+    }
+    if (mbCount.trim() !== '') {
+      const count = Number(mbCount)
+      if (!Number.isInteger(count) || count < 1 || count > fnInfo.max) {
+        next.mb_count = `1~${fnInfo.max} 범위여야 합니다 (FC${String(fnInfo.code).padStart(2, '0')})`
+      } else if (Number.isInteger(start) && start + count > 65536) {
+        next.mb_count = '시작 주소 + 개수가 65536 을 넘습니다'
+      }
+    }
+
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -89,6 +109,10 @@ function DeviceForm({
         pos_y: Number(posY || 0),
         pos_z: Number(posZ || 0),
         mesh_id: meshId.trim() || 'box',
+        mb_function: mbFunction,
+        mb_start: Number(mbStart),
+        // 빈 값 = 포인트 정의로 자동 계산 (null 로 보내야 기존 값이 해제된다)
+        mb_count: mbCount.trim() === '' ? null : Number(mbCount),
       }
       if (device) {
         await updateDevice(device.id, body)
@@ -195,9 +219,64 @@ function DeviceForm({
           </div>
         </div>
 
+        <div className="rounded border border-fm-line bg-fm-panel-2/40 p-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="fm-label">Modbus 폴링</span>
+            <span className={`text-[10px] ${isPollingProtocol(protocol) ? 'text-cyan-300' : 'text-slate-600'}`}>
+              {isPollingProtocol(protocol)
+                ? '현재 프로토콜에서 사용 중'
+                : 'Modbus RTU/TCP 프로토콜에서만 사용됩니다'}
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="기능 코드">
+              <select
+                value={mbFunction}
+                onChange={(e) => setMbFunction(Number(e.target.value))}
+                className={inputCls}
+              >
+                {MODBUS_FUNCTIONS.map((f) => (
+                  <option key={f.code} value={f.code}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="시작 주소" error={errors.mb_start} hint="0 기반 (40001 → 0)">
+              <input
+                type="number"
+                min={0}
+                max={65535}
+                value={mbStart}
+                onChange={(e) => setMbStart(e.target.value)}
+                className={inputCls}
+              />
+            </Field>
+            <Field
+              label={`${fnInfo.unit} 수`}
+              error={errors.mb_count}
+              hint={
+                device?.mb_count_auto != null && mbFunction === device.mb_function
+                  ? `비우면 자동 (현재 ${device.mb_count_auto})`
+                  : '비우면 포인트 정의로 자동 계산'
+              }
+            >
+              <input
+                type="number"
+                min={1}
+                max={fnInfo.max}
+                value={mbCount}
+                onChange={(e) => setMbCount(e.target.value)}
+                className={inputCls}
+                placeholder="자동"
+              />
+            </Field>
+          </div>
+        </div>
+
         <FormHint>
-          슬레이브 주소는 유니크해야 하며, 수정 시 중복이면 백엔드가 409 로 거절합니다.
-          좌표는 3D 디지털 트윈(F3)에서 기기 배치를 그릴 때 쓰입니다.
+          슬레이브 주소는 유니크해야 하며, 수정 시 중복이면 백엔드가 409 로 거절합니다. Modbus TCP 에서는
+          이 주소가 unit id 로 쓰입니다. 좌표는 3D 디지털 트윈(F3)에서 기기 배치를 그릴 때 쓰입니다.
         </FormHint>
       </div>
     </Modal>

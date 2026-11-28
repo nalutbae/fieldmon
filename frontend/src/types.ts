@@ -82,6 +82,8 @@ export interface Packet {
   summary: string
   /** 전체 해석값 목록 — 콘솔 '해석' 열이 이 값을 렌더링한다 */
   values?: PacketValue[]
+  /** 수신 프로토콜 (fieldmon / modbus_rtu / modbus_tcp) — hex 는 해당 프로토콜의 원시 프레임 */
+  protocol?: Protocol
 }
 
 /** WebSocket 스냅샷 메시지. backend: build_snapshot() */
@@ -98,6 +100,35 @@ export interface WsSnapshot {
   uptime_s: number
   /** 태그 현재값 (SCADA 태그) */
   tags?: TagLive[]
+  /** 현재 I/O 드라이버 상태 */
+  serial?: DriverStatus
+}
+
+/**
+ * I/O 드라이버 상태. backend: 드라이버 as_dict() — WS 스냅샷 `serial` / GET /api/serial/status
+ * 폴링 마스터(modbus_*) 전용 필드는 fieldmon 드라이버에서 없다.
+ */
+export interface DriverStatus {
+  protocol: Protocol
+  available: boolean
+  enabled: boolean
+  /** 시리얼 포트 경로 또는 TCP `host:port` */
+  port: string | null
+  baudrate: number | null
+  status: 'stopped' | 'connecting' | 'connected' | 'error'
+  last_error: string | null
+  last_rx: number | null
+  frames_rx: number
+  frames_bad: number
+  bytes_rx: number
+  bytes_dropped?: number
+  polls_ok?: number
+  polls_failed?: number
+  timeouts?: number
+  exceptions?: number
+  cycle_ms?: number | null
+  poll_interval_ms?: number
+  device_errors?: { slave: number; error: string }[]
 }
 
 // ---------- 태그 (SCADA) ----------
@@ -189,6 +220,14 @@ export interface DeviceRecord {
   pos_y: number
   pos_z: number
   mesh_id: string
+  /** Modbus 폴링 기능 코드 (1/2/3/4) */
+  mb_function: number
+  /** Modbus 폴링 시작 주소 */
+  mb_start: number
+  /** Modbus 폴링 개수. null = 포인트 정의로 자동 계산 */
+  mb_count: number | null
+  /** mb_count 가 null 일 때 실제로 쓰이는 개수 (백엔드 계산) */
+  mb_count_auto?: number
 }
 
 /** backend: GET /api/datapoints → data_points[] */
@@ -203,6 +242,10 @@ export interface DataPointRecord {
   unit: string
   alarm_min: number | null
   alarm_max: number | null
+  /** 바이트 순서 (ABCD/CDAB/BADC/DCBA). 기본 DCBA = 리틀 엔디언 */
+  byte_order: ByteOrder
+  /** 지정 시 정수 값의 해당 비트(0=LSB)만 0/1 로 읽는다 */
+  bit_index: number | null
 }
 
 /** backend: GET /api/relations → relations[] */
@@ -239,7 +282,49 @@ export interface SerialConfig {
   /** 1 = 시뮬레이터 활성 */
   simulator: number
   updated_at: string
+  protocol: Protocol
+  tcp_host: string
+  tcp_port: number
+  poll_interval_ms: number
+  response_timeout_ms: number
 }
+
+// ---------- 프로토콜 · 바이트 순서 ----------
+
+/** 실수신 프로토콜 — backend `drivers.PROTOCOLS` 미러 */
+export const PROTOCOLS = ['fieldmon', 'modbus_rtu', 'modbus_tcp'] as const
+export type Protocol = (typeof PROTOCOLS)[number]
+
+export const PROTOCOL_LABEL: Record<Protocol, string> = {
+  fieldmon: 'FieldMon 프레임 (수동 수신)',
+  modbus_rtu: 'Modbus RTU (시리얼 폴링)',
+  modbus_tcp: 'Modbus TCP (네트워크 폴링)',
+}
+
+/** 폴링 마스터 프로토콜 — 기기별 폴링 설정(mb_*)이 쓰인다 */
+export const isPollingProtocol = (p: Protocol | undefined | null) => p === 'modbus_rtu' || p === 'modbus_tcp'
+
+/** 바이트 순서 — backend `codec.BYTE_ORDERS` 미러 */
+export const BYTE_ORDERS = ['ABCD', 'CDAB', 'BADC', 'DCBA'] as const
+export type ByteOrder = (typeof BYTE_ORDERS)[number]
+
+export const BYTE_ORDER_LABEL: Record<ByteOrder, string> = {
+  ABCD: 'ABCD · 빅 엔디언 (Modbus 표준)',
+  CDAB: 'CDAB · 워드 스왑',
+  BADC: 'BADC · 바이트 스왑',
+  DCBA: 'DCBA · 리틀 엔디언 (FieldMon 기본)',
+}
+
+/** Modbus 읽기 기능 코드 */
+export const MODBUS_FUNCTIONS = [
+  { code: 3, label: '03 · Holding Registers', unit: '레지스터', max: 125 },
+  { code: 4, label: '04 · Input Registers', unit: '레지스터', max: 125 },
+  { code: 1, label: '01 · Coils', unit: '코일', max: 2000 },
+  { code: 2, label: '02 · Discrete Inputs', unit: '입력', max: 2000 },
+] as const
+
+/** bit_index 를 쓸 수 있는 정수 타입 (FLOAT32 제외) */
+export const BIT_CAPABLE_TYPES = ['BIT', 'INT8', 'UINT8', 'INT16', 'UINT16', 'INT32', 'UINT32']
 
 /**
  * 데이터셋 프로파일 요약. backend: GET /api/datasets → DatasetSummary[]
@@ -286,6 +371,7 @@ export const DATA_TYPES = [
   'FLOAT32',
   'BIT',
   'UINT8',
+  'INT8',
 ] as const
 
 export type DataType = (typeof DATA_TYPES)[number]

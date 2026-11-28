@@ -5,15 +5,19 @@
  * 값을 보여줘야 한다. 규칙이 어긋나면 사용자가 테이블에 넣은 값과 화면 표시가 달라져
  * "매퍼가 틀렸다" 는 잘못된 결론을 갖게 된다.
  *
- * 규칙 (engine.py 기준)
- *  - 프레임: 7E | addr(1) | 03 | len(1) | payload[len] | CRC16-LE(2) | 7E
- *  - 모든 정수/실수는 리틀 엔디안
+ * 규칙 (engine.py / codec.py 기준)
+ *  - 프레임 (세 가지 — parseFrame 이 자동 판별)
+ *    · fieldmon   : 7E | addr | 03 | len | payload[len] | CRC16-LE(2) | 7E
+ *    · modbus_rtu : addr | fc | byte_count | data[n] | CRC16-LE(2)
+ *    · modbus_tcp : txn(2) | proto(2) | len(2) | unit | fc | byte_count | data[n]
+ *  - 바이트 순서는 포인트마다 다르다 (ABCD/CDAB/BADC/DCBA, 기본 DCBA = 리틀 엔디언)
+ *  - bit_index 가 있으면 정수 값의 해당 비트만 0/1
  *  - 실측값 = 디코딩값 × scale
- *  - `byte_index` 는 **페이로드 기준** 오프셋이다 (프레임 전체 기준이 아니다)
+ *  - `byte_index` 는 **페이로드(데이터 영역) 기준** 오프셋이다 (프레임 전체 기준이 아니다)
  */
 
 import { DATA_TYPE_BYTES } from '../types'
-import type { DataType } from '../types'
+import type { ByteOrder, DataType, Protocol } from '../types'
 
 export const FRAME_STX = 0x7e
 export const FRAME_FUNC_READ = 0x03
@@ -49,28 +53,72 @@ export function crc16Modbus(bytes: number[]): number {
   return crc & 0xffff
 }
 
-/** 데이터 타입별 값 디코딩 (engine.decode_value 미러). 범위 밖이면 null. */
-export function decodeValue(bytes: number[], dataType: string): number | null {
+/**
+ * 와이어 순서 ↔ 빅 엔디언 순서 인덱스 순열 (codec._PERM 미러).
+ * 네 순열 모두 자기 자신이 역함수라 인코딩/디코딩 양방향에 같이 쓴다.
+ */
+const PERM: Record<number, Record<ByteOrder, number[]>> = {
+  4: { ABCD: [0, 1, 2, 3], CDAB: [2, 3, 0, 1], BADC: [1, 0, 3, 2], DCBA: [3, 2, 1, 0] },
+  2: { ABCD: [0, 1], CDAB: [0, 1], BADC: [1, 0], DCBA: [1, 0] },
+}
+
+/** 와이어 바이트 → 빅 엔디언 바이트 (codec.reorder 미러). */
+export function reorder(bytes: number[], order: ByteOrder): number[] {
+  const perm = PERM[bytes.length]?.[order]
+  return perm ? perm.map((i) => bytes[i]) : [...bytes]
+}
+
+/** 프로토콜별 일반적인 바이트 순서 — 바이트 테스터 기본값. */
+export function defaultByteOrder(protocol: Protocol | null | undefined): ByteOrder {
+  return protocol === 'modbus_rtu' || protocol === 'modbus_tcp' ? 'ABCD' : 'DCBA'
+}
+
+/** data_type 에서 쓸 수 있는 최대 bit_index. 비트 추출 불가 타입은 null (codec.max_bit_index 미러). */
+export function maxBitIndex(dataType: string): number | null {
+  if (dataType === 'FLOAT32') return null
+  const len = DATA_TYPE_BYTES[dataType as DataType]
+  return len ? len * 8 - 1 : null
+}
+
+/**
+ * 데이터 타입별 값 디코딩 (engine.decode_value 미러). 범위 밖이면 null.
+ *
+ * @param byteOrder 와이어 바이트 순서 (기본 DCBA = 리틀 엔디언)
+ * @param bitIndex  지정 시 정수 값의 해당 비트(0=LSB)만 0/1
+ */
+export function decodeValue(
+  bytes: number[],
+  dataType: string,
+  byteOrder: ByteOrder = 'DCBA',
+  bitIndex: number | null = null,
+): number | null {
   const need = DATA_TYPE_BYTES[dataType as DataType]
   if (!need || bytes.length < need) return null
-  const view = new DataView(new Uint8Array(bytes.slice(0, need)).buffer)
+  const big = reorder(bytes.slice(0, need), byteOrder)
+  if (bitIndex != null) {
+    const limit = maxBitIndex(dataType)
+    if (limit == null || bitIndex < 0 || bitIndex > limit) return null
+    const n = big.reduce((acc, b) => acc * 256 + b, 0) // 최대 32비트 — Number 로 정확하다
+    return Math.floor(n / 2 ** bitIndex) % 2
+  }
+  const view = new DataView(new Uint8Array(big).buffer)
   switch (dataType) {
     case 'UINT8':
       return view.getUint8(0)
     case 'INT8':
       return view.getInt8(0)
     case 'BIT':
-      return bytes[0] !== 0 ? 1 : 0
+      return big[0] !== 0 ? 1 : 0
     case 'UINT16':
-      return view.getUint16(0, true)
+      return view.getUint16(0, false)
     case 'INT16':
-      return view.getInt16(0, true)
+      return view.getInt16(0, false)
     case 'UINT32':
-      return view.getUint32(0, true)
+      return view.getUint32(0, false)
     case 'INT32':
-      return view.getInt32(0, true)
+      return view.getInt32(0, false)
     case 'FLOAT32':
-      return view.getFloat32(0, true)
+      return view.getFloat32(0, false)
     default:
       return null
   }
@@ -79,20 +127,22 @@ export function decodeValue(bytes: number[], dataType: string): number | null {
 /** 프레임 구조 해석 결과. */
 export interface FrameLayout {
   ok: boolean
-  /** STX · addr · func · len (프레임 선두 4바이트) */
+  /** 판별된 프레임 형식 */
+  protocol: Protocol | null
+  /** 페이로드 앞 헤더 바이트 (fieldmon: STX·addr·func·len / RTU: addr·fc·count / TCP: MBAP·fc·count) */
   header: number[]
   slaveAddress: number
   functionCode: number
   payloadLength: number
   /** 페이로드 바이트 (데이터 영역) */
   payload: number[]
-  /** 페이로드가 프레임에서 시작하는 인덱스 (항상 4) */
+  /** 페이로드가 프레임에서 시작하는 인덱스 (fieldmon 4 / RTU 3 / TCP 9) */
   payloadOffset: number
-  /** CRC 2바이트 */
+  /** CRC 2바이트 (Modbus TCP 는 CRC 가 없어 빈 배열) */
   crc: number[]
-  /** 종단 STX */
+  /** 종단 STX (fieldmon 전용) */
   trailer: number | null
-  /** CRC 검증 결과 */
+  /** CRC 검증 결과 (CRC 가 없는 TCP 는 true) */
   crcValid: boolean
   /** 파싱 실패 사유 */
   error: string | null
@@ -100,6 +150,7 @@ export interface FrameLayout {
 
 const EMPTY_LAYOUT: FrameLayout = {
   ok: false,
+  protocol: null,
   header: [],
   slaveAddress: -1,
   functionCode: -1,
@@ -112,35 +163,88 @@ const EMPTY_LAYOUT: FrameLayout = {
   error: null,
 }
 
-/** 프레임을 헤더/페이로드/CRC 로 나눈다. 형식이 깨졌으면 error 를 채운다. */
-export function parseFrame(bytes: number[]): FrameLayout {
-  if (bytes.length === 0) return { ...EMPTY_LAYOUT, error: '프레임이 비어 있습니다' }
-  if (bytes.length < 7) return { ...EMPTY_LAYOUT, error: '프레임이 너무 짧습니다 (최소 7바이트)' }
-  const [stx, addr, func, len] = bytes
-  if (stx !== FRAME_STX) return { ...EMPTY_LAYOUT, error: 'STX 불일치 (0x7E 아님)' }
-  if (func !== FRAME_FUNC_READ) {
-    return { ...EMPTY_LAYOUT, error: `기능 코드 불일치 (0x${func.toString(16).toUpperCase()})` }
-  }
-  const need = 4 + len + 3
-  if (bytes.length < need) {
-    return { ...EMPTY_LAYOUT, error: `길이 필드(${len})에 비해 프레임이 짧습니다` }
-  }
-  const payload = bytes.slice(4, 4 + len)
+/** fieldmon 프레임: 7E | addr | 03 | len | payload | CRC(2) | 7E. 구조가 안 맞으면 null. */
+function parseFieldmon(bytes: number[]): FrameLayout | null {
+  if (bytes.length < 7 || bytes[0] !== FRAME_STX) return null
+  const [, addr, func, len] = bytes
+  if (bytes.length !== len + 7 || bytes[bytes.length - 1] !== FRAME_STX) return null
   const crc = bytes.slice(4 + len, 6 + len)
-  const trailer = bytes[6 + len]
-  const expected = crc16Modbus(bytes.slice(1, 4 + len))
-  const actual = crc[0] | (crc[1] << 8)
   return {
     ok: true,
+    protocol: 'fieldmon',
     header: bytes.slice(0, 4),
     slaveAddress: addr,
     functionCode: func,
     payloadLength: len,
-    payload,
+    payload: bytes.slice(4, 4 + len),
     payloadOffset: 4,
     crc,
-    trailer,
-    crcValid: expected === actual,
+    trailer: bytes[6 + len],
+    crcValid: crc16Modbus(bytes.slice(1, 4 + len)) === (crc[0] | (crc[1] << 8)),
     error: null,
+  }
+}
+
+/** Modbus RTU 읽기 응답: addr | fc | count | data | CRC(2). */
+function parseModbusRtu(bytes: number[]): FrameLayout | null {
+  if (bytes.length < 5) return null
+  const [addr, fc, count] = bytes
+  if (fc < 1 || fc > 4 || bytes.length !== count + 5) return null
+  const crc = bytes.slice(3 + count)
+  return {
+    ok: true,
+    protocol: 'modbus_rtu',
+    header: bytes.slice(0, 3),
+    slaveAddress: addr,
+    functionCode: fc,
+    payloadLength: count,
+    payload: bytes.slice(3, 3 + count),
+    payloadOffset: 3,
+    crc,
+    trailer: null,
+    crcValid: crc16Modbus(bytes.slice(0, 3 + count)) === (crc[0] | (crc[1] << 8)),
+    error: null,
+  }
+}
+
+/** Modbus TCP 읽기 응답: MBAP(7) | fc | count | data. CRC 없음. */
+function parseModbusTcp(bytes: number[]): FrameLayout | null {
+  if (bytes.length < 9) return null
+  const proto = (bytes[2] << 8) | bytes[3]
+  const length = (bytes[4] << 8) | bytes[5]
+  const [unit, fc, count] = [bytes[6], bytes[7], bytes[8]]
+  if (proto !== 0 || length !== bytes.length - 6 || fc < 1 || fc > 4 || bytes.length !== count + 9) return null
+  return {
+    ok: true,
+    protocol: 'modbus_tcp',
+    header: bytes.slice(0, 9),
+    slaveAddress: unit,
+    functionCode: fc,
+    payloadLength: count,
+    payload: bytes.slice(9),
+    payloadOffset: 9,
+    crc: [],
+    trailer: null,
+    crcValid: true,
+    error: null,
+  }
+}
+
+/**
+ * 프레임을 헤더/페이로드/CRC 로 나눈다. 형식(fieldmon / Modbus RTU / Modbus TCP)은 자동 판별한다.
+ *
+ * 구조가 맞는 후보 중 CRC 까지 맞는 것을 우선한다 — 예: 슬레이브 126(0x7E)의 RTU 응답이
+ * 우연히 fieldmon 구조처럼 보여도 CRC 로 가려낸다. 형식이 깨졌으면 error 를 채운다.
+ */
+export function parseFrame(bytes: number[]): FrameLayout {
+  if (bytes.length === 0) return { ...EMPTY_LAYOUT, error: '프레임이 비어 있습니다' }
+  const candidates = [parseFieldmon(bytes), parseModbusRtu(bytes), parseModbusTcp(bytes)].filter(
+    (c): c is FrameLayout => c != null,
+  )
+  const best = candidates.find((c) => c.crcValid) ?? candidates[0]
+  if (best) return best
+  return {
+    ...EMPTY_LAYOUT,
+    error: `알 수 없는 프레임 형식 (${bytes.length}B) — FieldMon · Modbus RTU · Modbus TCP 응답이 아닙니다`,
   }
 }

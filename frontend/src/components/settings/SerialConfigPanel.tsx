@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Check, RefreshCw, Save, Usb } from 'lucide-react'
-import { updateSerialConfig } from '../../store'
-import type { SerialConfig } from '../../types'
+import { updateSerialConfig, useFieldMon } from '../../store'
+import type { DriverStatus, Protocol, SerialConfig } from '../../types'
+import { PROTOCOLS, PROTOCOL_LABEL, isPollingProtocol } from '../../types'
 import { useSettings } from '../../settingsStore'
 import { Field, inputCls } from '../Form'
 
 /**
- * 시리얼 통신 설정 폼 (Tab 5 · 좌측).
+ * 통신 설정 폼 (Tab 5 · 좌측).
  *
  * 백엔드 `PUT /api/serial/config` 계약을 그대로 미러링한다.
- * - port: 텍스트 입력 + OS 포트 목록 (조회 버튼으로 갱신)
- * - baudrate / data_bits / parity / stop_bits / frame_timeout_ms
+ * - protocol: fieldmon(수동 수신) / modbus_rtu(시리얼 폴링) / modbus_tcp(네트워크 폴링)
+ * - 시리얼: port(OS 포트 목록 포함) / baudrate / data_bits / parity / stop_bits / frame_timeout_ms
+ * - TCP: tcp_host / tcp_port
+ * - 폴링: poll_interval_ms / response_timeout_ms
+ *
+ * 하단에는 WS 스냅샷의 드라이버 상태(연결·폴링 통계·기기별 오류)를 실시간으로 보여준다.
  *
  * 통신 파라미터만 저장한다. 시뮬레이터 플래그는 우측 `SimulatorPanel` 토글이
  * 담당한다 — 한 곳에서만 바꾸는 편이 안전하다.
@@ -29,43 +34,132 @@ const PARITIES = [
 ]
 
 interface FormState {
+  protocol: Protocol
   port: string
   baudrate: number
   data_bits: number
   parity: string
   stop_bits: number
   frame_timeout_ms: number
+  tcp_host: string
+  tcp_port: number
+  poll_interval_ms: number
+  response_timeout_ms: number
 }
 
 const FORM_KEYS = [
+  'protocol',
   'port',
   'baudrate',
   'data_bits',
   'parity',
   'stop_bits',
   'frame_timeout_ms',
+  'tcp_host',
+  'tcp_port',
+  'poll_interval_ms',
+  'response_timeout_ms',
 ] as const satisfies readonly (keyof FormState)[]
 
 /** 설정이 아직 로드되지 않았을 때의 기본 폼 값. */
 const EMPTY_FORM: FormState = {
+  protocol: 'fieldmon',
   port: '',
   baudrate: 115200,
   data_bits: 8,
   parity: 'N',
   stop_bits: 1,
   frame_timeout_ms: 50,
+  tcp_host: '127.0.0.1',
+  tcp_port: 502,
+  poll_interval_ms: 1000,
+  response_timeout_ms: 500,
 }
 
 /** DB 행 → 폼 상태. */
 function toForm(cfg: SerialConfig): FormState {
   return {
+    protocol: cfg.protocol ?? 'fieldmon',
     port: cfg.port,
     baudrate: cfg.baudrate,
     data_bits: cfg.data_bits,
     parity: cfg.parity,
     stop_bits: cfg.stop_bits,
     frame_timeout_ms: cfg.frame_timeout_ms,
+    tcp_host: cfg.tcp_host ?? '127.0.0.1',
+    tcp_port: cfg.tcp_port ?? 502,
+    poll_interval_ms: cfg.poll_interval_ms ?? 1000,
+    response_timeout_ms: cfg.response_timeout_ms ?? 500,
   }
+}
+
+const STATUS_TONE: Record<DriverStatus['status'], string> = {
+  connected: 'border-emerald-900/60 bg-emerald-500/10 text-emerald-300',
+  connecting: 'border-amber-900/60 bg-amber-500/10 text-amber-300',
+  error: 'border-red-900/70 bg-red-500/10 text-red-300',
+  stopped: 'border-fm-line bg-fm-panel-2 text-slate-500',
+}
+
+/** 현재 드라이버 상태 — WS 스냅샷 `serial` (0.3초마다 갱신). */
+function DriverStatusCard() {
+  const st = useFieldMon((s) => s.snapshot?.serial)
+  const simulator = useFieldMon((s) => s.snapshot?.simulator)
+  if (!st) return null
+  const polling = isPollingProtocol(st.protocol)
+  const stats: [string, string | number][] = polling
+    ? [
+        ['응답', st.polls_ok ?? 0],
+        ['실패', st.polls_failed ?? 0],
+        ['타임아웃', st.timeouts ?? 0],
+        ['예외', st.exceptions ?? 0],
+        ['주기', st.cycle_ms != null ? `${st.cycle_ms}ms` : '—'],
+      ]
+    : [
+        ['프레임', st.frames_rx],
+        ['실패', st.frames_bad],
+        ['수신 B', st.bytes_rx],
+        ['버린 B', st.bytes_dropped ?? 0],
+      ]
+  return (
+    <div className="flex flex-col gap-1.5 rounded border border-fm-line bg-fm-panel-2/40 p-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="fm-label">드라이버 상태</span>
+        <span
+          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${
+            simulator ? STATUS_TONE.stopped : (STATUS_TONE[st.status] ?? STATUS_TONE.stopped)
+          }`}
+        >
+          {simulator ? 'simulator' : st.status}
+        </span>
+        <span className="font-mono text-[10px] text-slate-500">
+          {PROTOCOL_LABEL[st.protocol] ?? st.protocol} · {st.port ?? '—'}
+        </span>
+      </div>
+      {simulator ? (
+        <span className="text-[10px] text-slate-600">시뮬레이터가 켜져 있어 실수신 드라이버는 대기 중입니다.</span>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-400">
+            {stats.map(([k, v]) => (
+              <span key={k}>
+                {k} <span className="text-slate-200">{v}</span>
+              </span>
+            ))}
+          </div>
+          {st.last_error ? <span className="break-words text-[10px] text-red-300/90">{st.last_error}</span> : null}
+          {st.device_errors && st.device_errors.length > 0 ? (
+            <ul className="flex flex-col gap-0.5 text-[10px] text-amber-300/90">
+              {st.device_errors.slice(0, 6).map((e) => (
+                <li key={e.slave} className="break-words">
+                  <span className="font-mono">#{e.slave}</span> {e.error}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      )}
+    </div>
+  )
 }
 
 export function SerialConfigPanel() {
@@ -104,18 +198,37 @@ export function SerialConfigPanel() {
     setSavedAt(null)
   }, [])
 
+  const usesSerial = form.protocol !== 'modbus_tcp'
+  const polling = isPollingProtocol(form.protocol)
+
   /** DB 에 저장하지 않는 설정 값 검증. 백엔드 규칙을 1차로 미러링한다. */
   const validationError = useMemo(() => {
-    if (!form.port.trim()) return '포트명을 입력하거나 목록에서 선택하세요.'
-    if (form.baudrate < 1200 || form.baudrate > 4000000) return 'baudrate는 1200~4000000 범위여야 합니다.'
-    if (form.data_bits !== 7 && form.data_bits !== 8) return 'data_bits는 7 또는 8이어야 합니다.'
-    if (!['N', 'E', 'O'].includes(form.parity)) return 'parity는 N/E/O 중 하나여야 합니다.'
-    if (form.stop_bits !== 1 && form.stop_bits !== 2) return 'stop_bits는 1 또는 2이어야 합니다.'
-    if (!Number.isInteger(form.frame_timeout_ms) || form.frame_timeout_ms < 1) {
-      return 'frame timeout은 1ms 이상의 정수여야 합니다.'
+    if (usesSerial) {
+      if (!form.port.trim()) return '포트명을 입력하거나 목록에서 선택하세요.'
+      if (form.baudrate < 1200 || form.baudrate > 4000000) return 'baudrate는 1200~4000000 범위여야 합니다.'
+      if (form.data_bits !== 7 && form.data_bits !== 8) return 'data_bits는 7 또는 8이어야 합니다.'
+      if (!['N', 'E', 'O'].includes(form.parity)) return 'parity는 N/E/O 중 하나여야 합니다.'
+      if (form.stop_bits !== 1 && form.stop_bits !== 2) return 'stop_bits는 1 또는 2이어야 합니다.'
+      if (!Number.isInteger(form.frame_timeout_ms) || form.frame_timeout_ms < 1) {
+        return 'frame timeout은 1ms 이상의 정수여야 합니다.'
+      }
+    } else {
+      const host = form.tcp_host.trim()
+      if (!host || /\s/.test(host)) return 'TCP 호스트(IP/호스트명)를 입력하세요.'
+      if (!Number.isInteger(form.tcp_port) || form.tcp_port < 1 || form.tcp_port > 65535) {
+        return 'TCP 포트는 1~65535 범위여야 합니다.'
+      }
+    }
+    if (polling) {
+      if (!Number.isInteger(form.poll_interval_ms) || form.poll_interval_ms < 50 || form.poll_interval_ms > 600000) {
+        return '폴링 주기는 50~600000ms 범위여야 합니다.'
+      }
+      if (!Number.isInteger(form.response_timeout_ms) || form.response_timeout_ms < 10 || form.response_timeout_ms > 30000) {
+        return '응답 타임아웃은 10~30000ms 범위여야 합니다.'
+      }
     }
     return null
-  }, [form])
+  }, [form, usesSerial, polling])
 
   const save = useCallback(async () => {
     if (validationError) {
@@ -126,12 +239,17 @@ export function SerialConfigPanel() {
     setError(null)
     try {
       const saved = await updateSerialConfig({
+        protocol: form.protocol,
         port: form.port.trim(),
         baudrate: form.baudrate,
         data_bits: form.data_bits,
         parity: form.parity,
         stop_bits: form.stop_bits,
         frame_timeout_ms: form.frame_timeout_ms,
+        tcp_host: form.tcp_host.trim(),
+        tcp_port: form.tcp_port,
+        poll_interval_ms: form.poll_interval_ms,
+        response_timeout_ms: form.response_timeout_ms,
       })
       setConfig(saved)
       // 서버가 authoritative — 편집분을 버려 폼을 서버 값과 일치시킨다.
@@ -149,7 +267,7 @@ export function SerialConfigPanel() {
       <div className="fm-panel-header">
         <h2 className="flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-slate-400 uppercase">
           <Usb size={13} className="text-fm-cyan" />
-          Serial Configuration
+          Communication
         </h2>
         <span className="font-mono text-[10px] text-slate-600">
           {config ? `updated ${config.updated_at}` : '—'}
@@ -164,6 +282,90 @@ export function SerialConfigPanel() {
           </div>
         ) : null}
 
+        {/* 프로토콜 */}
+        <Field
+          label="프로토콜"
+          hint={
+            form.protocol === 'fieldmon'
+              ? '버스에 흘러오는 7E…7E 프레임을 듣기만 합니다 (기기가 스스로 송신).'
+              : '기기마다 기능 코드·시작 주소로 주기적으로 읽습니다 (Tab 2 기기 설정).'
+          }
+        >
+          <div className="grid grid-cols-3 gap-1">
+            {PROTOCOLS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => update('protocol', p)}
+                className={`rounded border px-2 py-1.5 text-[11px] transition-colors ${
+                  form.protocol === p
+                    ? 'border-cyan-600/70 bg-cyan-500/15 text-cyan-200'
+                    : 'border-fm-line bg-fm-panel-2 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                }`}
+                title={PROTOCOL_LABEL[p]}
+              >
+                {PROTOCOL_LABEL[p].split(' (')[0]}
+              </button>
+            ))}
+          </div>
+        </Field>
+
+        {!usesSerial ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px]">
+            <Field label="호스트 (게이트웨이 / PLC)" hint="unit id = 각 기기의 슬레이브 주소">
+              <input
+                type="text"
+                value={form.tcp_host}
+                onChange={(e) => update('tcp_host', e.target.value)}
+                placeholder="192.168.0.10"
+                spellCheck={false}
+                className={`${inputCls} font-mono`}
+                aria-label="Modbus TCP 호스트"
+              />
+            </Field>
+            <Field label="포트">
+              <input
+                type="number"
+                min={1}
+                max={65535}
+                value={form.tcp_port}
+                onChange={(e) => update('tcp_port', Number(e.target.value))}
+                className={`${inputCls} font-mono`}
+                aria-label="Modbus TCP 포트"
+              />
+            </Field>
+          </div>
+        ) : null}
+
+        {polling ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="폴링 주기 (ms)" hint="전체 기기를 한 바퀴 읽는 주기">
+              <input
+                type="number"
+                min={50}
+                step={50}
+                value={form.poll_interval_ms}
+                onChange={(e) => update('poll_interval_ms', Number(e.target.value))}
+                className={`${inputCls} font-mono`}
+                aria-label="폴링 주기"
+              />
+            </Field>
+            <Field label="응답 타임아웃 (ms)" hint="이 시간 안에 응답이 없으면 그 기기만 실패">
+              <input
+                type="number"
+                min={10}
+                step={10}
+                value={form.response_timeout_ms}
+                onChange={(e) => update('response_timeout_ms', Number(e.target.value))}
+                className={`${inputCls} font-mono`}
+                aria-label="응답 타임아웃"
+              />
+            </Field>
+          </div>
+        ) : null}
+
+        {usesSerial ? (
+        <>
         {/* 포트 */}
         <Field
           label="포트 (Port)"
@@ -238,17 +440,19 @@ export function SerialConfigPanel() {
             </select>
           </Field>
 
-          <Field label="프레임 타임아웃 (ms)">
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={form.frame_timeout_ms}
-              onChange={(e) => update('frame_timeout_ms', Number(e.target.value))}
-              className={`${inputCls} font-mono`}
-              aria-label="프레임 타임아웃"
-            />
-          </Field>
+          {form.protocol === 'fieldmon' ? (
+            <Field label="프레임 타임아웃 (ms)" hint="미완성 프레임을 버리기까지 기다리는 시간">
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={form.frame_timeout_ms}
+                onChange={(e) => update('frame_timeout_ms', Number(e.target.value))}
+                className={`${inputCls} font-mono`}
+                aria-label="프레임 타임아웃"
+              />
+            </Field>
+          ) : null}
 
           <Field label="데이터 비트 (Data bits)">
             <select
@@ -289,6 +493,10 @@ export function SerialConfigPanel() {
             </select>
           </Field>
         </div>
+        </>
+        ) : null}
+
+        <DriverStatusCard />
 
         {/* 저장 */}
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">

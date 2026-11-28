@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { DataPointRecord } from '../../types'
-import { DATA_TYPES, DATA_TYPE_BYTES } from '../../types'
+import type { ByteOrder, DataPointRecord } from '../../types'
+import { BYTE_ORDERS, BYTE_ORDER_LABEL, DATA_TYPES, DATA_TYPE_BYTES } from '../../types'
+import { maxBitIndex } from '../../lib/bytes'
 import { createDataPoint, updateDataPoint } from '../../store'
 import { Field, FormActions, FormHint, inputCls } from '../Form'
 import { Modal } from '../Modal'
@@ -10,6 +11,7 @@ export interface PointPrefill {
   byte_index: number
   byte_length?: number
   data_type?: string
+  byte_order?: ByteOrder
   device_id?: number
 }
 
@@ -76,14 +78,20 @@ function DataPointForm({
   const [unit, setUnit] = useState(point?.unit ?? '')
   const [alarmMin, setAlarmMin] = useState(point?.alarm_min == null ? '' : String(point.alarm_min))
   const [alarmMax, setAlarmMax] = useState(point?.alarm_max == null ? '' : String(point.alarm_max))
+  const [byteOrder, setByteOrder] = useState<ByteOrder>(point?.byte_order ?? prefill?.byte_order ?? 'DCBA')
+  const [bitIndex, setBitIndex] = useState(point?.bit_index == null ? '' : String(point.bit_index))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
 
   const naturalLength = DATA_TYPE_BYTES[dataType]
+  const bitLimit = maxBitIndex(dataType)
+  /** 1바이트 타입은 바이트 순서가 의미 없다 */
+  const orderMatters = (naturalLength ?? 1) > 1
 
   const handleTypeChange = (next: string) => {
     setDataType(next)
+    if (maxBitIndex(next) == null) setBitIndex('')
     // 타입이 바뀌면 길이를 자연 길이로 맞춰준다 (백엔드와 동일한 규칙).
     setByteLength(String(DATA_TYPE_BYTES[next] ?? 2))
   }
@@ -118,6 +126,14 @@ function DataPointForm({
       }
     }
 
+    if (bitIndex.trim() !== '') {
+      const bit = Number(bitIndex)
+      if (bitLimit == null) next.bit_index = `${dataType} 는 비트를 지정할 수 없습니다 — 비워 두세요`
+      else if (!Number.isInteger(bit) || bit < 0 || bit > bitLimit) {
+        next.bit_index = `0~${bitLimit} 범위의 정수여야 합니다`
+      }
+    }
+
     if (alarmMin.trim() !== '' && alarmMax.trim() !== '') {
       if (Number(alarmMin) > Number(alarmMax)) {
         next.alarm_min = '최솟값이 최댓값보다 클 수 없습니다'
@@ -144,6 +160,8 @@ function DataPointForm({
           // null 로 보내면 백엔드가 경계를 해제한다 (PUT 은 null 을 허용).
           alarm_min: alarmMin.trim() === '' ? null : Number(alarmMin),
           alarm_max: alarmMax.trim() === '' ? null : Number(alarmMax),
+          byte_order: byteOrder,
+          bit_index: bitIndex.trim() === '' ? null : Number(bitIndex),
         })
         onSaved(point.id)
         onClose()
@@ -172,6 +190,8 @@ function DataPointForm({
         unit: unit.trim(),
         alarm_min: alarmMin.trim() === '' ? null : Number(alarmMin),
         alarm_max: alarmMax.trim() === '' ? null : Number(alarmMax),
+        byte_order: byteOrder,
+        bit_index: bitIndex.trim() === '' ? null : Number(bitIndex),
       })
       onSaved(res.id)
       onClose()
@@ -240,6 +260,43 @@ function DataPointForm({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
+          <Field
+            label="바이트 순서"
+            hint={orderMatters ? 'Modbus 장비는 보통 ABCD, 워드 스왑 PLC 는 CDAB' : '1바이트 타입은 순서 영향 없음'}
+          >
+            <select
+              value={byteOrder}
+              onChange={(e) => setByteOrder(e.target.value as ByteOrder)}
+              disabled={!orderMatters}
+              className={inputCls}
+            >
+              {BYTE_ORDERS.map((o) => (
+                <option key={o} value={o}>
+                  {BYTE_ORDER_LABEL[o]}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field
+            label="비트 (bit_index)"
+            error={errors.bit_index}
+            hint={bitLimit == null ? `${dataType} 는 비트 지정 불가` : `비우면 값 전체 · 0~${bitLimit} (0 = LSB)`}
+          >
+            <input
+              type="number"
+              min={0}
+              max={bitLimit ?? undefined}
+              value={bitIndex}
+              onChange={(e) => setBitIndex(e.target.value)}
+              disabled={bitLimit == null}
+              className={inputCls}
+              placeholder="상태 워드 비트"
+            />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
           <Field label="스케일" error={errors.scale} hint="실측값 = 원시값 × 스케일">
             <input
               type="number"
@@ -286,8 +343,9 @@ function DataPointForm({
         </div>
 
         <FormHint>
-          시작 바이트는 페이로드(데이터 영역) 기준 오프셋입니다 — 프레임 헤더(STX·주소·기능코드·길이)와
-          CRC 는 포함하지 않습니다. 백엔드는 타입과 바이트 길이가 일치하지 않으면 400 으로 거절합니다.
+          시작 바이트는 페이로드(데이터 영역) 기준 오프셋입니다 — 프레임 헤더와 CRC 는 포함하지 않습니다.
+          Modbus 폴링에서는 기기의 폴링 시작 주소가 0번 바이트이며, 레지스터 r 은
+          byte_index = (r − 시작 주소) × 2, 코일 n 은 byte_index = n ÷ 8 · 비트 = n mod 8 입니다.
         </FormHint>
       </div>
     </Modal>

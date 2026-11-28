@@ -26,7 +26,10 @@ from urllib.parse import urlparse
 
 from . import alarms as alarms_mod
 from . import datasets as datasets_mod
+from . import drivers as drivers_mod
 from . import engine
+from .codec import BYTE_ORDERS, max_bit_index, normalize_byte_order
+from .drivers import modbus as modbus_mod
 from . import main as state
 from . import metrics as metrics_mod
 
@@ -163,7 +166,7 @@ async def stats():
     alarms = 0
     for d in s["cache"]["devices"]:
         live = s["latest"].get(d["id"])
-        if live and (now - live["last_seen"]) < state.ONLINE_TIMEOUT_S:
+        if live and (now - live["last_seen"]) < state.online_timeout_s():
             online += 1
             alarms += sum(1 for v in live["items"] if v["alarm"])
     return {
@@ -183,34 +186,54 @@ async def stats():
 @router.get("/api/serial/config")
 async def get_serial_config():
     db = state.STATE["db"]
-    row = await fetch_one(db, "SELECT * FROM serial_configs WHERE id=1")
-    if not row:
+    rows = await state.fetch_dicts(db, "SELECT * FROM serial_configs WHERE id=1")
+    if not rows:
         raise HTTPException(404, "serial config missing")
-    keys = ["id", "port", "baudrate", "data_bits", "parity", "stop_bits", "frame_timeout_ms", "simulator", "updated_at"]
-    return dict(zip(keys, row))
+    return rows[0]
 
 
 @router.put("/api/serial/config")
 async def update_serial_config(payload: dict):
     db = state.STATE["db"]
     allowed = {"port": str, "baudrate": int, "data_bits": int, "parity": str,
-               "stop_bits": int, "frame_timeout_ms": int, "simulator": int}
+               "stop_bits": int, "frame_timeout_ms": int, "simulator": int,
+               "protocol": str, "tcp_host": str, "tcp_port": int,
+               "poll_interval_ms": int, "response_timeout_ms": int}
     sets, args = [], []
     for k, v in payload.items():
         if k not in allowed or v is None:
             continue
         try:
-            coerced = allowed[k](v)
-        except (TypeError, ValueError):
+            coerced = allowed[k](v) if allowed[k] is str else as_int(v, k)
+        except HTTPException:
             raise HTTPException(400, f"{k} 값이 올바르지 않습니다: {v!r}")
-        if k == "parity" and coerced.upper() not in ("N", "E", "O"):
-            raise HTTPException(400, "parity는 N/E/O 중 하나여야 합니다")
+        if k == "parity":
+            coerced = coerced.upper()
+            if coerced not in ("N", "E", "O"):
+                raise HTTPException(400, "parity는 N/E/O 중 하나여야 합니다")
         if k == "baudrate" and not (1200 <= coerced <= 4000000):
             raise HTTPException(400, "baudrate는 1200~4000000 범위여야 합니다")
         if k == "data_bits" and coerced not in (7, 8):
             raise HTTPException(400, "data_bits는 7 또는 8이어야 합니다")
         if k == "stop_bits" and coerced not in (1, 2):
             raise HTTPException(400, "stop_bits는 1 또는 2이어야 합니다")
+        if k == "frame_timeout_ms" and not (1 <= coerced <= 10000):
+            raise HTTPException(400, "frame_timeout_ms는 1~10000 범위여야 합니다")
+        if k == "protocol":
+            coerced = coerced.strip().lower()
+            if coerced not in drivers_mod.PROTOCOLS:
+                raise HTTPException(
+                    400, f"지원하지 않는 프로토콜: {v} (사용 가능: {', '.join(drivers_mod.PROTOCOLS)})")
+        if k == "tcp_host":
+            coerced = coerced.strip()
+            if not coerced or any(c.isspace() for c in coerced):
+                raise HTTPException(400, "tcp_host는 공백 없는 호스트명/IP 여야 합니다")
+        if k == "tcp_port" and not (1 <= coerced <= 65535):
+            raise HTTPException(400, "tcp_port는 1~65535 범위여야 합니다")
+        if k == "poll_interval_ms" and not (50 <= coerced <= 600000):
+            raise HTTPException(400, "poll_interval_ms는 50~600000 범위여야 합니다")
+        if k == "response_timeout_ms" and not (10 <= coerced <= 30000):
+            raise HTTPException(400, "response_timeout_ms는 10~30000 범위여야 합니다")
         sets.append(f"{k}=?")
         args.append(coerced)
     if not sets:
@@ -276,7 +299,36 @@ def _device_fields(payload: dict) -> dict:
             out[axis] = as_float(payload[axis], axis)
     if payload.get("mesh_id") is not None:
         out["mesh_id"] = as_text(payload["mesh_id"], "mesh_id").strip() or "box"   # 프런트 폼과 같은 폴백
+    # Modbus 폴링 설정 (modbus_rtu / modbus_tcp 에서 쓰인다)
+    if payload.get("mb_function") is not None:
+        fc = as_int(payload["mb_function"], "mb_function")
+        if fc not in modbus_mod.READ_FUNCTIONS:
+            raise HTTPException(400, f"mb_function은 1/2/3/4 중 하나여야 합니다 (요청: {fc})")
+        out["mb_function"] = fc
+    if payload.get("mb_start") is not None:
+        out["mb_start"] = as_int(payload["mb_start"], "mb_start", 0, 65535)
+    if "mb_count" in payload:   # 명시적 null/빈 값 = 자동 계산
+        v = payload["mb_count"]
+        out["mb_count"] = None if v is None or v == "" else as_int(v, "mb_count", 1, 2000)
     return out
+
+
+async def _check_poll_range(db, f: dict, device_id: int | None) -> None:
+    """기능 코드·시작 주소·개수 조합이 Modbus 규격 안인지 (최종 상태 기준)."""
+    if not any(k in f for k in ("mb_function", "mb_start", "mb_count")):
+        return
+    cur = {}
+    if device_id is not None:
+        rows = await state.fetch_dicts(
+            db, "SELECT mb_function, mb_start, mb_count FROM devices WHERE id=?", (device_id,))
+        cur = rows[0] if rows else {}
+    fc = f.get("mb_function", cur.get("mb_function") or 3)
+    start = f.get("mb_start", cur.get("mb_start") or 0)
+    count = f["mb_count"] if "mb_count" in f else cur.get("mb_count")
+    try:
+        modbus_mod.validate_request(fc, start, count or 1)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @router.post("/api/devices")
@@ -286,13 +338,16 @@ async def create_device(payload: dict):
     if not str(payload.get("name") or "").strip():
         payload = {**payload, "name": None}
     f = _device_fields(payload)
+    await _check_poll_range(db, f, None)
     slave = f["slave_address"]
     try:
         cur = await db.execute(
-            "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id,"
+            " mb_function, mb_start, mb_count) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (slave, f.get("name", f"Device {slave}"), f.get("description", ""),
              f.get("pos_x", 0.0), f.get("pos_y", 0.0), f.get("pos_z", 0.0),
-             f.get("mesh_id", "box")),
+             f.get("mesh_id", "box"),
+             f.get("mb_function", 3), f.get("mb_start", 0), f.get("mb_count")),
         )
         await db.commit()
     except aiosqlite.IntegrityError:
@@ -309,6 +364,7 @@ async def update_device(device_id: int, payload: dict):
         raise HTTPException(400, "수정할 필드가 없습니다")
     if not await row_exists(db, "devices", device_id):
         raise HTTPException(404, f"기기 {device_id} 없음")
+    await _check_poll_range(db, f, device_id)
     sets = ", ".join(f"{k}=?" for k in f)
     try:
         await db.execute(f"UPDATE devices SET {sets} WHERE id=?", [*f.values(), device_id])
@@ -377,9 +433,27 @@ async def _point_fields(db, payload: dict, current: dict | None) -> dict:
     for key in ("alarm_min", "alarm_max"):
         if key in payload:   # 명시적 null 은 경계 해제
             out[key] = None if payload[key] is None else as_float(payload[key], key)
+    if payload.get("byte_order") is not None:
+        try:
+            out["byte_order"] = normalize_byte_order(payload["byte_order"])
+        except ValueError:
+            raise HTTPException(400, f"지원하지 않는 byte_order: {payload['byte_order']} "
+                                     f"(사용 가능: {', '.join(BYTE_ORDERS)})")
+    if "bit_index" in payload:   # 명시적 null/빈 값 = 값 전체를 읽는다
+        v = payload["bit_index"]
+        out["bit_index"] = None if v is None or v == "" else as_int(v, "bit_index", 0, 31)
 
     def effective(key, default=None):
         return out[key] if key in out else (current or {}).get(key, default)
+
+    bit = effective("bit_index")
+    if bit is not None:
+        dt = effective("data_type", "UINT16")
+        limit = max_bit_index(dt)
+        if limit is None:
+            raise HTTPException(400, f"{dt} 는 bit_index 를 쓸 수 없습니다 (정수 타입만 가능)")
+        if bit > limit:
+            raise HTTPException(400, f"{dt} 의 bit_index는 0~{limit} 범위여야 합니다 (요청: {bit})")
 
     end = effective("byte_index", 0) + effective("byte_length", 0)
     if end > engine.MAX_PAYLOAD:
@@ -398,10 +472,11 @@ async def create_datapoint(payload: dict):
     db = state.STATE["db"]
     f = await _point_fields(db, payload, None)
     cur = await db.execute(
-        "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
-        " VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit,"
+        " alarm_min, alarm_max, byte_order, bit_index) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (f["device_id"], f["name"], f["byte_index"], f["byte_length"], f["data_type"],
-         f.get("scale", 1.0), f.get("unit", ""), f.get("alarm_min"), f.get("alarm_max")),
+         f.get("scale", 1.0), f.get("unit", ""), f.get("alarm_min"), f.get("alarm_max"),
+         f.get("byte_order", "DCBA"), f.get("bit_index")),
     )
     await db.commit()
     await state.refresh_cache()

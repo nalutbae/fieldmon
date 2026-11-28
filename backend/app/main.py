@@ -21,6 +21,10 @@ from . import engine
 from . import metrics
 from . import alarms as alarms_mod
 from . import tags as tags_mod
+from . import drivers as drivers_mod
+from .codec import DEFAULT_BYTE_ORDER, max_bit_index, normalize_byte_order
+from .drivers import modbus as modbus_mod
+from .drivers.base import DriverHooks, PollRequest
 from .serial_reader import SerialReader
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -68,6 +72,8 @@ STATE: dict = {
     "relation_latch": {},
     "ws_clients": set(),
     "simulator": engine.Simulator(interval_s=0.45),
+    # 현재 I/O 드라이버 (protocol 설정에 따라 SerialReader / ModbusRtuMaster /
+    # ModbusTcpMaster). 키 이름은 하위 호환을 위해 serial_reader 로 유지한다.
     "serial_reader": SerialReader(),
     "started_at": time.time(),
     # 현재 활성 데이터셋 프로파일 id (factory/water/building/blank)
@@ -123,7 +129,44 @@ def _sanitize_point(p: dict) -> dict:
     p["alarm_max"] = _as_float(p.get("alarm_max"), "alarm_max", p, None)
     scale = _as_float(p.get("scale"), "scale", p, 1.0)
     p["scale"] = scale if scale != 0 else 1.0
+    try:
+        p["byte_order"] = normalize_byte_order(p.get("byte_order"))
+    except ValueError:
+        print(f"[cache] 포인트 #{p.get('id')} {p.get('name')!r}: byte_order={p.get('byte_order')!r} 무시"
+              f" (→ {DEFAULT_BYTE_ORDER})", flush=True)
+        p["byte_order"] = DEFAULT_BYTE_ORDER
+    bit = p.get("bit_index")
+    if bit is not None:
+        limit = max_bit_index(str(p.get("data_type") or ""))
+        try:
+            bit = int(bit)
+        except (TypeError, ValueError):
+            bit = -1
+        if limit is None or not (0 <= bit <= limit):
+            print(f"[cache] 포인트 #{p.get('id')} {p.get('name')!r}: bit_index={p.get('bit_index')!r} 무시",
+                  flush=True)
+            bit = None
+    p["bit_index"] = bit
     return p
+
+
+def auto_poll_count(function: int, points: list[dict]) -> int:
+    """포인트 정의가 차지하는 범위를 덮는 최소 폴링 개수 (기능 코드 상한으로 제한).
+
+    - 레지스터(FC 03/04): ceil(가장 먼 바이트 끝 / 2)
+    - 비트(FC 01/02): 가장 먼 비트 위치 + 1
+    """
+    if not points:
+        return 1
+    if function in modbus_mod.BIT_FUNCTIONS:
+        need = max(
+            p["byte_index"] * 8 + (p["bit_index"] if p.get("bit_index") is not None
+                                   else p["byte_length"] * 8 - 1) + 1
+            for p in points
+        )
+    else:
+        need = (max(p["byte_index"] + p["byte_length"] for p in points) + 1) // 2
+    return max(1, min(need, modbus_mod.MAX_COUNT.get(function, 125)))
 
 
 def _build_index(devs: list[dict], points: list[dict], rels: list[dict]) -> dict:
@@ -139,12 +182,15 @@ def _build_index(devs: list[dict], points: list[dict], rels: list[dict]) -> dict
 
 async def refresh_cache():
     db = STATE["db"]
-    devs = await fetch_dicts(db, "SELECT id, slave_address, name, description, pos_x, pos_y, pos_z, mesh_id FROM devices ORDER BY slave_address")
+    devs = await fetch_dicts(db, "SELECT id, slave_address, name, description, pos_x, pos_y, pos_z, mesh_id,"
+                                 " mb_function, mb_start, mb_count FROM devices ORDER BY slave_address")
     points = [_sanitize_point(p) for p in
               await fetch_dicts(db, "SELECT * FROM data_points ORDER BY device_id, byte_index")]
     rels = await fetch_dicts(db, "SELECT * FROM data_relations")
     STATE["cache"] = {"devices": devs, "points": points, "relations": rels}
     STATE["index"] = _build_index(devs, points, rels)
+    for d in devs:  # UI 표시용 — mb_count 를 비웠을 때 실제로 쓰이는 개수
+        d["mb_count_auto"] = auto_poll_count(d.get("mb_function") or 3, points_of_device(d["id"]))
     # 삭제된 관계의 히스테리시스 상태가 남으면 새 관계 id가 재사용될 때 오염된다
     live_rel_ids = {r["id"] for r in rels}
     for stale_id in [k for k in STATE["relation_latch"] if k not in live_rel_ids]:
@@ -224,6 +270,19 @@ def device_name(did: int) -> str:
     return d["name"] if d else f"dev#{did}"
 
 
+def online_timeout_s() -> float:
+    """기기를 오프라인으로 판정하는 유예 시간.
+
+    폴링 마스터가 동작 중이면 폴링 주기의 3배 이상으로 늘린다 — 주기를 10초로
+    잡은 현장에서 고정 8초를 쓰면 모든 기기가 주기마다 오프라인으로 깜빡인다.
+    """
+    reader = STATE.get("serial_reader")
+    if (reader is not None and getattr(reader, "protocol", "") in drivers_mod.POLLING_PROTOCOLS
+            and getattr(reader, "enabled", False) and not STATE["simulator"].running):
+        return max(ONLINE_TIMEOUT_S, 3.0 * getattr(reader, "poll_interval_s", 0.0))
+    return ONLINE_TIMEOUT_S
+
+
 def evaluate_relations(now: float | None = None) -> set[int]:
     """최신값과 신선도로부터 활성 관계 id 집합을 계산한다.
 
@@ -244,7 +303,7 @@ def evaluate_relations(now: float | None = None) -> set[int]:
             latch.pop(rid, None)
             continue
         dev = STATE["latest"].get(src_pt["device_id"])
-        if not dev or (now - dev["last_seen"]) > ONLINE_TIMEOUT_S:
+        if not dev or (now - dev["last_seen"]) > online_timeout_s():
             # 소스 기기가 사라지면 즉시 해제한다 (오래된 값으로 링크를 붙들지 않는다)
             latch.pop(rid, None)
             continue
@@ -270,7 +329,7 @@ def peek_slave(frame: bytes):
 
 
 async def process_frame(frame: bytes, trust_raw: bool = True):
-    """프레임 1개를 처리한다. (성공 여부, 사유) 를 돌려준다."""
+    """fieldmon 프레임 1개를 처리한다. (성공 여부, 사유) 를 돌려준다."""
     parsed = engine.parse_frame(frame)
     if not parsed:
         metrics.record_error("parse_error")
@@ -282,11 +341,25 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         )
         return False, "형식 오류 또는 CRC 불일치"
     addr, payload = parsed
+    return await process_payload(addr, payload, frame, "fieldmon")
+
+
+async def process_response(slave: int, data: bytes, raw: bytes, protocol: str):
+    """폴링 마스터(Modbus)가 검증을 마친 응답의 데이터 영역을 처리한다."""
+    return await process_payload(slave, data, raw, protocol)
+
+
+async def process_payload(addr: int, payload: bytes, raw: bytes, protocol: str):
+    """슬레이브 ``addr`` 의 페이로드(데이터 영역)를 포인트 정의대로 해석한다.
+
+    모든 드라이버가 여기로 모인다 — 디코딩·알람·관계·태그·로그·WS 방송은
+    프로토콜과 무관하게 동일하다. ``raw`` 는 로그·콘솔에 보일 원시 프레임(ADU).
+    """
     dev = device_by_slave(addr)
     if not dev:
         metrics.record_error("unknown_slave")
         metrics.log_frame_error(
-            raw_hex=frame.hex(" ").upper(),
+            raw_hex=raw.hex(" ").upper(),
             reason=f"등록되지 않은 slave 주소 {addr}",
             slave=addr,
             crc_ok=True,
@@ -302,9 +375,9 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         end = start + p["byte_length"]
         if end > len(payload):
             continue
-        raw = payload[start:end]
+        seg = payload[start:end]
         try:
-            v = engine.decode_value(raw, p["data_type"]) * p["scale"]
+            v = engine.decode_value(seg, p["data_type"], p["byte_order"], p["bit_index"]) * p["scale"]
         except Exception:
             continue
         if not math.isfinite(v):
@@ -334,7 +407,7 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         "items": values,
     }
     STATE["total_packets"] += 1
-    raw_hex = frame.hex(" ").upper()
+    raw_hex = raw.hex(" ").upper()
     summary = ", ".join(f"{v['name']}={v['value']}{v['unit']}" for v in values[:3])
     alarm_count = sum(1 for v in values if v["alarm"])
 
@@ -372,6 +445,7 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
         "hex": raw_hex,
         "summary": summary,
         "values": packet_values,
+        "protocol": protocol,
     })
 
     db = STATE["db"]
@@ -393,7 +467,12 @@ def fallback_value(point: dict, t: float) -> float:
     """웨이브 정의가 없는 포인트용 기본 파형 (알람 범위 중간값 기준).
 
     사용자가 Tab2에서 새로 만든 포인트도 0이 아니라 그럴듯한 값으로 흐른다.
+    비트 포인트(BIT 타입 또는 bit_index 지정)는 20초 주기로 0/1 을 오간다.
     """
+    phase0 = point.get("id") or 0
+    if point.get("bit_index") is not None or str(point.get("data_type")).upper() == "BIT":
+        on = math.sin(2 * math.pi * t / 20.0 + phase0) > 0
+        return (1.0 if on else 0.0) * (point.get("scale") or 1.0)
     lo = point["alarm_min"] if point["alarm_min"] is not None else 0.0
     hi = point["alarm_max"] if point["alarm_max"] is not None else lo + 100.0
     if hi <= lo:
@@ -445,24 +524,21 @@ async def simulator_handler(slave: int, values: dict[str, float]):
         return
     boosted = relation_boosted_point_ids(slave)
     now = time.time()
-    payload = bytearray(max((p["byte_index"] + p["byte_length"] for p in points), default=0))
-    for p in points:
+
+    def value_of(p: dict) -> float:
         v = values.get(p["name"])
         if v is None:
             v = fallback_value(p, now)
         if p["id"] in boosted:
             v = apply_relation_boost(v, p)
-        try:
-            raw = engine.encode_value(v, p["data_type"], p["scale"])
-        except Exception as exc:
-            # 포인트 하나의 정의 오류로 기기 전체가 침묵하지 않도록 해당 포인트만 건너뛴다
-            print(f"[simulator] {dev['name']}/{p['name']} 인코딩 실패(스킵): {exc}", flush=True)
-            continue
-        if len(raw) != p["byte_length"]:
-            print(f"[simulator] {dev['name']}/{p['name']} 바이트 길이 불일치(스킵): {len(raw)} != {p['byte_length']}", flush=True)
-            continue
-        payload[p["byte_index"]:p["byte_index"] + p["byte_length"]] = raw
-    frame = engine.build_frame(slave, bytes(payload))
+        return v
+
+    def on_error(p: dict, exc: Exception) -> None:
+        # 포인트 하나의 정의 오류로 기기 전체가 침묵하지 않도록 해당 포인트만 건너뛴다
+        print(f"[simulator] {dev['name']}/{p['name']} 인코딩 실패(스킵): {exc}", flush=True)
+
+    payload = engine.assemble_payload(points, value_of, on_error)
+    frame = engine.build_frame(slave, payload)
     await process_frame(frame)
 
 
@@ -475,7 +551,7 @@ def refresh_metrics():
     굳어버릴 수 있다. /metrics 핸들러가 이 함수를 호출해 항상 최신 값을
     노출하도록 한다.
     """
-    metrics.refresh_gauges(STATE, ONLINE_TIMEOUT_S)
+    metrics.refresh_gauges(STATE, online_timeout_s())
 
 
 def build_snapshot():
@@ -483,11 +559,12 @@ def build_snapshot():
     active_ids = evaluate_relations(now)
     STATE["active_relations"] = active_ids
     refresh_metrics()
+    timeout = online_timeout_s()
     devices_out = []
     for d in STATE["cache"]["devices"]:
         live = STATE["latest"].get(d["id"])
         items = live["items"] if live else []
-        online = bool(live) and (now - live["last_seen"]) < ONLINE_TIMEOUT_S
+        online = bool(live) and (now - live["last_seen"]) < timeout
         alarms = sum(1 for v in items if v["alarm"])
         devices_out.append({
             "id": d["id"],
@@ -496,6 +573,8 @@ def build_snapshot():
             "description": d["description"],
             "pos_x": d["pos_x"], "pos_y": d["pos_y"], "pos_z": d["pos_z"],
             "mesh_id": d["mesh_id"],
+            "mb_function": d.get("mb_function"),
+            "mb_start": d.get("mb_start"),
             "online": online,
             "last_seen": live["last_seen"] if live else None,
             "values": items,
@@ -534,7 +613,7 @@ async def broadcast_loop():
         await asyncio.sleep(0.3)
         # 기기가 침묵하면 그 포인트 태그는 마지막 값을 'stale' 품질로 표시한다
         # (SCADA 에서 오래된 값을 'good' 으로 보여주면 운전원을 속인다).
-        if tags_mod.mark_stale_tags(STATE, time.time(), ONLINE_TIMEOUT_S):
+        if tags_mod.mark_stale_tags(STATE, time.time(), online_timeout_s()):
             STATE["derived_pending"] = True   # 파생 태그에도 품질을 전파
         # 파생 태그는 프레임 배치가 끝난 뒤(= 브로드캐스트 직전) 1회만 평가한다.
         if STATE.pop("derived_pending", False):
@@ -578,34 +657,75 @@ async def tag_retention_loop():
 
 # ---------- 입출력 모드 (시뮬레이터 ↔ 실 시리얼) ----------
 
-async def apply_io_mode():
-    """serial_configs 를 읽어 시뮬레이터 또는 실제 시리얼 리더를 켠다.
+def poll_plan() -> list[PollRequest]:
+    """폴링 마스터가 이번 주기에 보낼 요청 — 포인트가 있는 기기마다 1건.
 
-    simulator=1 → 시뮬레이터만 구동, 실제 포트는 열지 않는다.
-    simulator=0 → 시뮬레이터 정지, 설정된 포트에서 실데이터를 읽는다.
+    매 주기 호출되므로 기기·포인트 추가/삭제가 재시작 없이 반영된다.
+    ``mb_count`` 가 비어 있으면 포인트 정의가 차지하는 범위로 자동 계산한다.
+    """
+    plan: list[PollRequest] = []
+    for d in STATE["cache"]["devices"]:
+        pts = points_of_device(d["id"])
+        if not pts:
+            continue
+        fc = d.get("mb_function") or modbus_mod.FC_READ_HOLDING_REGISTERS
+        start = d.get("mb_start") or 0
+        count = d.get("mb_count") or auto_poll_count(fc, pts)
+        try:
+            modbus_mod.validate_request(fc, start, count)
+        except ValueError as exc:
+            print(f"[io] {d['name']} 폴링 설정 오류(건너뜀): {exc}", flush=True)
+            continue
+        plan.append(PollRequest(d["slave_address"], fc, start, count))
+    return plan
+
+
+def driver_hooks() -> DriverHooks:
+    return DriverHooks(on_frame=process_frame, on_response=process_response,
+                       poll_plan=poll_plan, on_error=metrics.record_error)
+
+
+async def apply_io_mode():
+    """serial_configs 를 읽어 시뮬레이터 또는 설정된 프로토콜 드라이버를 켠다.
+
+    simulator=1 → 시뮬레이터만 구동, 실제 포트/연결은 열지 않는다.
+    simulator=0 → 시뮬레이터 정지, ``protocol`` 드라이버로 실데이터를 받는다.
+      - fieldmon   : 시리얼 포트를 수동으로 듣는다 (7E…7E 프레임)
+      - modbus_rtu : 시리얼 포트로 기기들을 폴링한다
+      - modbus_tcp : tcp_host:tcp_port 로 기기들을 폴링한다 (unit id = 슬레이브 주소)
     FIELDMON_SERIAL_PORT 환경변수가 있으면 DB의 port를 덮어쓴다 (Docker 패스스루용).
     """
     db = STATE["db"]
-    row = await (await db.execute(
-        "SELECT simulator, port, baudrate, data_bits, parity, stop_bits, frame_timeout_ms FROM serial_configs WHERE id=1"
-    )).fetchone()
-    reader = STATE["serial_reader"]
-    if not row:
+    rows = await fetch_dicts(db, "SELECT * FROM serial_configs WHERE id=1")
+    if not rows:
         return
-    simulator_on = bool(row[0])
-    if simulator_on:
-        await reader.stop()
+    cfg = rows[0]
+    protocol = cfg.get("protocol") or drivers_mod.DEFAULT_PROTOCOL
+    if protocol not in drivers_mod.PROTOCOLS:
+        print(f"[io] 알 수 없는 프로토콜 {protocol!r} → {drivers_mod.DEFAULT_PROTOCOL}", flush=True)
+        protocol = drivers_mod.DEFAULT_PROTOCOL
+
+    reader = STATE["serial_reader"]
+    await reader.stop()
+    if getattr(reader, "protocol", None) != protocol:
+        # 시뮬레이터 모드여도 드라이버는 바꿔 둔다 — 상태 표시가 설정된 프로토콜을 따르도록
+        reader = drivers_mod.create_driver(protocol)
+        STATE["serial_reader"] = reader
+
+    if cfg.get("simulator"):
         STATE["simulator"].start(simulator_handler)
         print("[io] 시뮬레이터 모드", flush=True)
         return
     STATE["simulator"].stop()
-    cfg = {"port": row[1], "baudrate": row[2], "data_bits": row[3], "parity": row[4],
-           "stop_bits": row[5], "frame_timeout_ms": row[6]}
     env_port = os.environ.get("FIELDMON_SERIAL_PORT")
     if env_port:
         cfg["port"] = env_port
-    await reader.start(cfg, process_frame)
-    print(f"[io] 실 시리얼 모드: {cfg['port']} @ {cfg['baudrate']}", flush=True)
+    await reader.start(cfg, driver_hooks())
+    if protocol == "modbus_tcp":
+        where = f"{cfg.get('tcp_host')}:{cfg.get('tcp_port')}"
+    else:
+        where = f"{cfg['port']} @ {cfg['baudrate']}"
+    print(f"[io] 실수신 모드 ({protocol}): {where}", flush=True)
 
 
 # ---------- 앱 초기화 ----------

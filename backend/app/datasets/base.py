@@ -29,7 +29,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..codec import DATA_TYPE_BYTES
+from ..codec import DATA_TYPE_BYTES, DEFAULT_BYTE_ORDER, max_bit_index, normalize_byte_order
 from ..wave import Wave
 
 # 파형 정의의 기본 상한 (표시 단위 무한대)
@@ -42,8 +42,9 @@ WAVE_MAX_DEFAULT = 1e9
 
 def dev(slave: int, name: str, description: str = "",
         x: float = 0.0, y: float = 0.0, z: float = 0.0,
-        mesh_id: str = "box") -> dict[str, Any]:
-    """기기 정의 (좌표는 3D 트윈 배치용)."""
+        mesh_id: str = "box", *,
+        mb_function: int = 3, mb_start: int = 0, mb_count: int | None = None) -> dict[str, Any]:
+    """기기 정의 (좌표는 3D 트윈 배치용, mb_* 는 Modbus 폴링 설정)."""
     return {
         "slave_address": int(slave),
         "name": name,
@@ -52,15 +53,20 @@ def dev(slave: int, name: str, description: str = "",
         "pos_y": float(y),
         "pos_z": float(z),
         "mesh_id": mesh_id,
+        "mb_function": int(mb_function),
+        "mb_start": int(mb_start),
+        "mb_count": None if mb_count is None else int(mb_count),
     }
 
 
 def pt(slave: int, name: str, byte_index: int,
        data_type: str = "UINT16", scale: float = 1.0, unit: str = "",
-       alarm_min: float | None = None, alarm_max: float | None = None) -> dict[str, Any]:
+       alarm_min: float | None = None, alarm_max: float | None = None, *,
+       byte_order: str = DEFAULT_BYTE_ORDER, bit_index: int | None = None) -> dict[str, Any]:
     """데이터 포인트 정의.
 
     byte_length 는 data_type 의 자연 길이에서 자동으로 결정된다 (불일치 방지).
+    byte_order 기본값 DCBA(리틀 엔디언) — Modbus 장비는 보통 ABCD.
     """
     dt = data_type.upper()
     natural = DATA_TYPE_BYTES.get(dt)
@@ -76,6 +82,8 @@ def pt(slave: int, name: str, byte_index: int,
         "unit": unit,
         "alarm_min": alarm_min,
         "alarm_max": alarm_max,
+        "byte_order": normalize_byte_order(byte_order),
+        "bit_index": bit_index,
     }
 
 
@@ -170,6 +178,9 @@ class DeviceSpec:
     pos_y: float = 0.0
     pos_z: float = 0.0
     mesh_id: str = "box"
+    mb_function: int = 3
+    mb_start: int = 0
+    mb_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -182,6 +193,8 @@ class PointSpec:
     unit: str = ""
     alarm_min: float | None = None
     alarm_max: float | None = None
+    byte_order: str = DEFAULT_BYTE_ORDER
+    bit_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -309,6 +322,7 @@ def validate_dataset(ds: Dataset) -> list[str]:
         if not pts:
             problems.append(f"slave {dev.slave_address} ({dev.name}) 에 포인트가 없습니다")
         occupied: dict[int, str] = {}
+        bits_used: dict[tuple[int, int], str] = {}
         for p in pts:
             natural = DATA_TYPE_BYTES.get(p.data_type.upper())
             if natural is None:
@@ -318,6 +332,22 @@ def validate_dataset(ds: Dataset) -> list[str]:
                     f"slave {dev.slave_address} / {p.name}: byte_length {p.byte_length} != "
                     f"{p.data_type} 의 자연 길이 {natural}"
                 )
+            try:
+                normalize_byte_order(p.byte_order)
+            except ValueError:
+                problems.append(f"slave {dev.slave_address} / {p.name}: 잘못된 byte_order {p.byte_order}")
+            if p.bit_index is not None:
+                # 비트 포인트끼리는 같은 바이트를 공유할 수 있다 — (위치, 비트) 단위로 중복 검사
+                limit = max_bit_index(p.data_type)
+                if limit is None or not (0 <= p.bit_index <= limit):
+                    problems.append(f"slave {dev.slave_address} / {p.name}: bit_index {p.bit_index} 범위 오류")
+                key = (p.byte_index, p.bit_index)
+                if key in bits_used:
+                    problems.append(f"slave {dev.slave_address}: 비트 {key} 중복 ({bits_used[key]} / {p.name})")
+                bits_used[key] = p.name
+                if (dev.slave_address, p.name) not in ds.wave_table:
+                    problems.append(f"slave {dev.slave_address} / {p.name}: 파형 정의가 없습니다")
+                continue
             for off in range(p.byte_index, p.byte_index + p.byte_length):
                 if off in occupied:
                     problems.append(

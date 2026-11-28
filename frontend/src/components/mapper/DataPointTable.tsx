@@ -89,7 +89,19 @@ export function DataPointTable({
                     >
                       {p.byte_length}
                     </td>
-                    <td className="px-2 py-1.5 text-slate-300">{p.data_type}</td>
+                    <td className="px-2 py-1.5 text-slate-300">
+                      {p.data_type}
+                      {(natural ?? 1) > 1 ? (
+                        <span className="ml-1 text-[9px] text-slate-500" title="바이트 순서">
+                          {p.byte_order}
+                        </span>
+                      ) : null}
+                      {p.bit_index != null ? (
+                        <span className="ml-1 rounded bg-cyan-500/10 px-1 text-[9px] text-cyan-300" title="비트 추출">
+                          bit {p.bit_index}
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="px-2 py-1.5 text-slate-400">{p.scale}</td>
                     <td className="px-2 py-1.5 text-slate-500">{p.unit || '—'}</td>
                     <td className="px-2 py-1.5 text-slate-500">

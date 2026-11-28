@@ -162,8 +162,10 @@ async def check_alarm_transitions(db, STATE: dict) -> int:
                 continue
             if not trigger_matches(rule["trigger"], frm, to):
                 continue
-            last = fired.get(rule["id"], 0.0)
-            if now_mono - last < (rule["cooldown_s"] or 0):
+            # "아직 발화한 적 없음" 은 None 으로 구분한다. 0.0 을 쓰면 monotonic 시계가
+            # 부팅 후 경과 시간이라, 재부팅 직후(경과 < cooldown) 첫 발화까지 막힌다.
+            last = fired.get(rule["id"])
+            if last is not None and now_mono - last < (rule["cooldown_s"] or 0):
                 continue
             fired[rule["id"]] = now_mono
             await _execute_rule(db, STATE, rule, tag, frm, to, value)
