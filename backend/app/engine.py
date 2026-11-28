@@ -26,6 +26,8 @@ from .wave import Wave  # noqa: F401 — 하위 호환 재export
 
 FRAME_STX = 0x7E
 FUNC_READ = 0x03
+#: len 필드가 1바이트이므로 페이로드는 최대 255바이트 — 포인트는 이 안에 있어야 한다
+MAX_PAYLOAD = 255
 
 
 def crc16_modbus(data: bytes) -> int:

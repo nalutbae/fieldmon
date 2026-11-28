@@ -205,9 +205,9 @@ API 계층에서 차단하는 것이 필수다.)
 | PUT | `/api/relations/{id}` | 관계 수정 |
 | DELETE | `/api/relations/{id}` | 관계 삭제 |
 | GET | `/api/logs?limit=&device_id=` | 텔레메트리 로그 (최대 500건) |
-| GET | `/api/db/backup` | DB 백업 파일 다운로드 (`Content-Disposition` 첨부) |
+| GET | `/api/db/backup` | DB 백업 파일 다운로드 (`Content-Disposition` 첨부, 서버 임시 파일은 전송 후 삭제) |
 | POST | `/api/db/backup` | DB 백업 파일 다운로드 (POST도 지원) |
-| POST | `/api/db/reset` | 시드 데이터로 초기화 (로그·카운터·AUTOINCREMENT 포함) |
+| POST | `/api/db/reset` | 시드 데이터로 초기화 (로그·카운터·AUTOINCREMENT 포함). GET 은 405 |
 | POST | `/api/serial/inject` | 원시 프레임 수동 주입 `{"hex": "7E 01 03 02 64 00 92 84 7E"}` |
 | WS | `/ws/telemetry` | 300ms 주기 스냅샷 브로드캐스트 |
 
@@ -215,9 +215,9 @@ API 계층에서 차단하는 것이 필수다.)
 
 | 코드 | 상황 |
 |---|---|
-| 400 | 필수값 누락 / 값 범위 초과 / 미지원 `data_type`·`condition_op` / hex·CRC 오류 |
-| 404 | 존재하지 않는 기기·포인트·관계, 잘못된 프레임 |
-| 409 | `slave_address` 중복 |
+| 400 | 필수값 누락 / 숫자가 아닌 값 / 값 범위 초과 / 미지원 `data_type`·`condition_op` / `byte_length` 불일치 / `byte_index + byte_length > 255` / `scale = 0` / `alarm_min > alarm_max` / hex·CRC 오류 |
+| 404 | 존재하지 않는 기기·포인트·관계 (참조 대상 포함), 잘못된 프레임 |
+| 409 | `slave_address` 중복 (생성·수정 모두), 태그·규칙 이름 중복 |
 
 ---
 

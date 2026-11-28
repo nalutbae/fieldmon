@@ -33,6 +33,7 @@ export const QUALITY_LABEL: Record<TagQuality, string> = {
   good: '정상',
   unbound: '미연결',
   bad: '불량',
+  stale: '갱신 중단',
 }
 
 /** 품질 상태 → 텍스트 색. */
@@ -40,6 +41,7 @@ export const QUALITY_TONE: Record<TagQuality, string> = {
   good: 'text-slate-500',
   unbound: 'text-slate-600',
   bad: 'text-red-400',
+  stale: 'text-amber-400',
 }
 
 /**

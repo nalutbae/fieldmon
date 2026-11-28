@@ -29,6 +29,8 @@ from . import expression as expr_mod
 QualityGood = "good"
 QualityUnbound = "unbound"
 QualityBad = "bad"
+#: 마지막 값은 있으나 소스 기기가 침묵 중 (OPC 의 "Uncertain — last usable value")
+QualityStale = "stale"
 
 
 # tag_values.ts 저장 포맷.
@@ -272,6 +274,8 @@ async def evaluate_expression_tags(db, STATE: dict, record: bool = True) -> int:
         last_ins[tid] = (key, now_mono)
         return True
 
+    stale_inputs: list[str] = []
+
     def ref_value(name: str):
         t = by_name.get(name)
         if t is None:
@@ -279,6 +283,8 @@ async def evaluate_expression_tags(db, STATE: dict, record: bool = True) -> int:
         st = tag_state.get(t["id"])
         if not st or st.get("value") is None:
             raise expr_mod.ExprError(f"참조 태그 '{name}' 값 없음")
+        if st.get("quality") == QualityStale:
+            stale_inputs.append(name)
         return float(st["value"])
 
     for tid in plan["order"]:
@@ -287,6 +293,7 @@ async def evaluate_expression_tags(db, STATE: dict, record: bool = True) -> int:
             continue
         ast, _refs = plan["compiled"][tid]
         prev = tag_state.get(tid, {})
+        stale_inputs.clear()
         try:
             value = expr_mod.eval_ast(ast, ref_value)
         except expr_mod.ExprError as e:
@@ -305,10 +312,13 @@ async def evaluate_expression_tags(db, STATE: dict, record: bool = True) -> int:
             continue
         value = float(value)
         alarm = eval_tag_alarm(prev.get("alarm", "normal"), value, tag)
-        tag_state[tid] = {"value": value, "quality": QualityGood, "alarm": alarm,
+        # 입력 중 하나라도 stale 이면 결과도 stale — 오래된 값으로 계산한 결과를
+        # 'good' 으로 내보내지 않는다.
+        quality = QualityStale if stale_inputs else QualityGood
+        tag_state[tid] = {"value": value, "quality": quality, "alarm": alarm,
                           "ts": ts, "error": None}
-        if want_insert(tid, value, QualityGood):
-            rows.append((tid, ts, value, None, QualityGood))
+        if want_insert(tid, value, quality):
+            rows.append((tid, ts, value, None, quality))
         evaluated += 1
 
     # 컴파일/순환 오류 태그 — 상태에 오류만 기록 (이력에는 남기지 않음)
@@ -364,6 +374,7 @@ async def record_frame_values(db, STATE: dict, items: list[dict]) -> int:
     id_map = {t["id"]: t for t in STATE.get("tags", [])}
     tag_state = STATE["tag_state"]
     ts = _now_iso()
+    epoch = time.time()
     rows = []
     for item in items:
         for tag_id in by_point.get(item["point_id"], ()):  # point → tags
@@ -373,7 +384,9 @@ async def record_frame_values(db, STATE: dict, items: list[dict]) -> int:
             v = item["value"]
             prev = tag_state.get(tag_id, {})
             alarm = eval_tag_alarm(prev.get("alarm", "normal"), v, tag)
-            tag_state[tag_id] = {"value": v, "quality": QualityGood, "alarm": alarm, "ts": ts}
+            # "updated" 는 stale 판정용 epoch — ts 문자열을 다시 파싱하지 않기 위함
+            tag_state[tag_id] = {"value": v, "quality": QualityGood, "alarm": alarm,
+                                 "ts": ts, "updated": epoch}
             rows.append((tag_id, ts, v, None, QualityGood))
     if not rows:
         STATE["derived_pending"] = True
@@ -408,6 +421,29 @@ async def record_manual_value(db, STATE: dict, tag_id: int, value: float) -> dic
     # 이 태그를 참조하는 표현식 태그들도 갱신
     await evaluate_expression_tags(db, STATE)
     return STATE["tag_state"].get(tag_id, state)
+
+
+def mark_stale_tags(STATE: dict, now: float, timeout_s: float) -> bool:
+    """``timeout_s`` 동안 갱신되지 않은 포인트 태그의 품질을 'stale' 로 내린다.
+
+    값과 알람 상태는 그대로 둔다 (마지막으로 알려진 값). 기기가 다시 보고하면
+    ``record_frame_values`` 가 품질을 'good' 으로 되돌린다.
+    수동(manual) 태그는 사람이 넣은 값이라 시간이 지나도 stale 이 되지 않는다.
+    하나라도 바뀌면 True — 호출 측이 파생 태그를 다시 평가해 품질을 전파한다.
+    """
+    tag_state = STATE.get("tag_state") or {}
+    changed = False
+    for t in STATE.get("tags", []):
+        if t.get("source") != "point":
+            continue
+        st = tag_state.get(t["id"])
+        if not st or st.get("quality") != QualityGood:
+            continue
+        updated = st.get("updated")
+        if updated is not None and now - updated > timeout_s:
+            st["quality"] = QualityStale
+            changed = True
+    return changed
 
 
 async def prune_tag_values(db, days: int) -> None:

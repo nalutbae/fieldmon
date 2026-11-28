@@ -103,7 +103,12 @@ export interface WsSnapshot {
 // ---------- 태그 (SCADA) ----------
 
 export type TagAlarm = 'normal' | 'warning' | 'alarm'
-export type TagQuality = 'good' | 'unbound' | 'bad'
+/**
+ * 태그 값 품질.
+ * - `stale`: 마지막 값은 있으나 소스 기기가 침묵 중 (온라인 타임아웃 초과).
+ *   파생(수식) 태그는 입력 중 하나라도 stale 이면 stale 이 된다.
+ */
+export type TagQuality = 'good' | 'unbound' | 'bad' | 'stale'
 export type TagKind = 'analog' | 'digital' | 'string'
 export type TagSource = 'point' | 'manual' | 'expression'
 

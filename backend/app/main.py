@@ -44,9 +44,22 @@ RELATION_BOOST = 1.35
 # 태그 값 이력 보관기간 정리 주기 (초). 1시간마다.
 TAG_RETENTION_INTERVAL_S = 3600.0
 
+def _empty_index() -> dict:
+    return {
+        "dev_by_slave": {},     # slave_address -> device
+        "dev_by_id": {},        # device_id -> device
+        "pt_by_id": {},         # point_id -> point
+        "pts_by_dev": {},       # device_id -> [point, ...] (byte_index 순)
+        "rel_by_id": {},        # relation_id -> relation
+    }
+
+
 STATE: dict = {
     "db": None,
     "cache": {"devices": [], "points": [], "relations": []},
+    # 캐시 조회용 O(1) 인덱스 — refresh_cache() 가 cache 와 함께 재구성한다.
+    # 프레임마다 기기·포인트를 찾으므로 선형 탐색이면 기기/포인트 수에 비례해 느려진다.
+    "index": _empty_index(),
     "latest": {},          # device_id -> {"last_seen": ts, "values": {point_id: value}}
     "packets": deque(maxlen=80),
     "total_packets": 0,
@@ -86,12 +99,52 @@ async def fetch_dicts(db, sql: str, params=()) -> list[dict]:
     return [dict(zip(cols, row)) for row in await cur.fetchall()]
 
 
+def _as_float(value, field: str, point: dict, default):
+    """캐시에 올릴 숫자 필드를 float 로 정규화한다. 변환 불가면 default + 경고.
+
+    API 검증 도입 이전에 저장된 값(예: alarm_max='high')이 남아 있어도
+    프레임 처리 중 TypeError 로 기기 전체가 침묵하지 않게 하는 방어선이다.
+    """
+    if value is None:
+        return default
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        v = math.nan
+    if math.isfinite(v):
+        return v
+    print(f"[cache] 포인트 #{point.get('id')} {point.get('name')!r}: {field}={value!r} 무시"
+          f" (숫자가 아님 → {default!r})", flush=True)
+    return default
+
+
+def _sanitize_point(p: dict) -> dict:
+    p["alarm_min"] = _as_float(p.get("alarm_min"), "alarm_min", p, None)
+    p["alarm_max"] = _as_float(p.get("alarm_max"), "alarm_max", p, None)
+    scale = _as_float(p.get("scale"), "scale", p, 1.0)
+    p["scale"] = scale if scale != 0 else 1.0
+    return p
+
+
+def _build_index(devs: list[dict], points: list[dict], rels: list[dict]) -> dict:
+    idx = _empty_index()
+    idx["dev_by_slave"] = {d["slave_address"]: d for d in devs}
+    idx["dev_by_id"] = {d["id"]: d for d in devs}
+    idx["pt_by_id"] = {p["id"]: p for p in points}
+    for p in points:  # points 는 (device_id, byte_index) 순으로 조회된다
+        idx["pts_by_dev"].setdefault(p["device_id"], []).append(p)
+    idx["rel_by_id"] = {r["id"]: r for r in rels}
+    return idx
+
+
 async def refresh_cache():
     db = STATE["db"]
     devs = await fetch_dicts(db, "SELECT id, slave_address, name, description, pos_x, pos_y, pos_z, mesh_id FROM devices ORDER BY slave_address")
-    points = await fetch_dicts(db, "SELECT * FROM data_points ORDER BY device_id, byte_index")
+    points = [_sanitize_point(p) for p in
+              await fetch_dicts(db, "SELECT * FROM data_points ORDER BY device_id, byte_index")]
     rels = await fetch_dicts(db, "SELECT * FROM data_relations")
     STATE["cache"] = {"devices": devs, "points": points, "relations": rels}
+    STATE["index"] = _build_index(devs, points, rels)
     # 삭제된 관계의 히스테리시스 상태가 남으면 새 관계 id가 재사용될 때 오염된다
     live_rel_ids = {r["id"] for r in rels}
     for stale_id in [k for k in STATE["relation_latch"] if k not in live_rel_ids]:
@@ -132,6 +185,12 @@ async def apply_dataset(dataset_id: str):
     s["relation_latch"].clear()
     s["total_packets"] = 0
     s["dataset"] = ds.id
+    # 전환 후 태그/규칙 id 가 1부터 재사용된다 — 이전 프로파일의 태그 상태나
+    # 알람 기준점이 남으면 새 태그에 옛 값이 보이고 가짜 알람 전이가 기록된다.
+    s["tag_state"] = {}
+    s["alarm_prev"] = {}
+    s["alarm_rule_fired"] = {}
+    s.pop("derived_last_insert", None)
 
     # 파형/스파이크 정의 교체 — 전환된 프로파일의 값이 방송된다
     s["simulator"].use_dataset(ds)
@@ -141,31 +200,23 @@ async def apply_dataset(dataset_id: str):
 
 
 def device_by_slave(slave: int):
-    for d in STATE["cache"]["devices"]:
-        if d["slave_address"] == slave:
-            return d
-    return None
+    return STATE["index"]["dev_by_slave"].get(slave)
 
 
 def device_by_id(device_id: int):
-    for d in STATE["cache"]["devices"]:
-        if d["id"] == device_id:
-            return d
-    return None
+    return STATE["index"]["dev_by_id"].get(device_id)
 
 
 def point_by_id(pid: int):
-    for p in STATE["cache"]["points"]:
-        if p["id"] == pid:
-            return p
-    return None
+    return STATE["index"]["pt_by_id"].get(pid)
+
+
+def points_of_device(device_id: int) -> list[dict]:
+    return STATE["index"]["pts_by_dev"].get(device_id, [])
 
 
 def relation_by_id(rid: int):
-    for r in STATE["cache"]["relations"]:
-        if r["id"] == rid:
-            return r
-    return None
+    return STATE["index"]["rel_by_id"].get(rid)
 
 
 def device_name(did: int) -> str:
@@ -241,7 +292,7 @@ async def process_frame(frame: bytes, trust_raw: bool = True):
             crc_ok=True,
         )
         return False, f"등록되지 않은 slave 주소 {addr}"
-    points = [p for p in STATE["cache"]["points"] if p["device_id"] == dev["id"]]
+    points = points_of_device(dev["id"])
 
     now = time.time()
     values = []
@@ -389,7 +440,7 @@ async def simulator_handler(slave: int, values: dict[str, float]):
     dev = device_by_slave(slave)
     if not dev:
         return
-    points = [p for p in STATE["cache"]["points"] if p["device_id"] == dev["id"]]
+    points = points_of_device(dev["id"])
     if not points:
         return
     boosted = relation_boosted_point_ids(slave)
@@ -481,6 +532,10 @@ def build_snapshot():
 async def broadcast_loop():
     while True:
         await asyncio.sleep(0.3)
+        # 기기가 침묵하면 그 포인트 태그는 마지막 값을 'stale' 품질로 표시한다
+        # (SCADA 에서 오래된 값을 'good' 으로 보여주면 운전원을 속인다).
+        if tags_mod.mark_stale_tags(STATE, time.time(), ONLINE_TIMEOUT_S):
+            STATE["derived_pending"] = True   # 파생 태그에도 품질을 전파
         # 파생 태그는 프레임 배치가 끝난 뒤(= 브로드캐스트 직전) 1회만 평가한다.
         if STATE.pop("derived_pending", False):
             try:
@@ -560,6 +615,12 @@ async def lifespan(app: FastAPI):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     db = await aiosqlite.connect(DB_PATH)
     await db.execute("PRAGMA foreign_keys=ON")
+    # WAL: 프레임마다 커밋하는 쓰기 부하에서 fsync 를 크게 줄이고, 백업 같은
+    # 읽기가 쓰기를 막지 않게 한다. synchronous=NORMAL 은 WAL 에서 권장되는
+    # 설정으로, 정전 시 마지막 커밋 몇 건만 잃을 수 있고 DB 가 깨지지는 않는다.
+    await db.execute("PRAGMA journal_mode=WAL")
+    await db.execute("PRAGMA synchronous=NORMAL")
+    await db.execute("PRAGMA busy_timeout=5000")
     STATE["db"] = db
     await dbmod.create_schema(db)
     # 최초 부팅이면 FIELDMON_SEED_DATASET 프로파일을 심고,

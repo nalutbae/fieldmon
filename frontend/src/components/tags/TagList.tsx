@@ -1,4 +1,4 @@
-import { AlertTriangle, Tag as TagIcon, Unlink } from 'lucide-react'
+import { AlertTriangle, Clock, Tag as TagIcon, Unlink } from 'lucide-react'
 import type { TagLive, TagRecord } from '../../types'
 import { ALARM_TONE, QUALITY_TONE, formatTagValue } from '../../lib/tags'
 
@@ -85,6 +85,10 @@ export function TagList({
                 ) : alarm === 'alarm' ? (
                   <span className="inline-flex items-center gap-0.5 text-red-400">
                     <AlertTriangle size={8} /> 경보
+                  </span>
+                ) : quality === 'stale' ? (
+                  <span className="inline-flex items-center gap-0.5" title="소스 기기가 응답하지 않아 마지막 값을 표시 중">
+                    <Clock size={8} /> 갱신 중단
                   </span>
                 ) : (
                   ''

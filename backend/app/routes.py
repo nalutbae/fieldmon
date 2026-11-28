@@ -1,13 +1,26 @@
-"""REST + WebSocket 라우트."""
+"""REST + WebSocket 라우트.
+
+입력 검증 원칙
+--------------
+- 잘못된 값은 저장 전에 400/404/409 로 거절한다 (500 으로 새지 않게).
+  잘못 저장된 포인트 정의 하나가 프레임 처리를 깨뜨려 기기 전체를 침묵시킬 수 있다.
+- ``db.rollback()`` 을 호출하지 않는다. 앱은 aiosqlite 커넥션 하나를 공유하므로
+  여기서 롤백하면 다른 코루틴(프레임 처리 등)이 커밋 직전에 쌓아 둔 쓰기까지
+  되돌린다. SQLite 는 제약 위반 시 **해당 문장만** 되돌리므로 롤백이 필요 없다.
+"""
 
 import json
+import math
+import os
 import sqlite3
+import tempfile
 import time
 
 import aiosqlite
 from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from starlette.background import BackgroundTask
 
 from urllib.parse import urlparse
 
@@ -38,6 +51,39 @@ def as_bool(value, default: bool = True) -> bool:
     if isinstance(value, str):
         return value.strip().lower() in ("1", "true", "yes", "on", "enable", "enabled")
     return default
+
+
+def as_int(value, field: str, lo: int | None = None, hi: int | None = None) -> int:
+    """정수 필드 변환 + 범위 검사. 실패하면 400."""
+    try:
+        if isinstance(value, float) and not value.is_integer():
+            raise ValueError
+        v = int(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{field}는 정수여야 합니다: {value!r}")
+    if (lo is not None and v < lo) or (hi is not None and v > hi):
+        if hi is None:
+            raise HTTPException(400, f"{field}는 {lo} 이상이어야 합니다 (요청: {v})")
+        raise HTTPException(400, f"{field}는 {lo}~{hi} 범위여야 합니다 (요청: {v})")
+    return v
+
+
+def as_float(value, field: str) -> float:
+    """유한한 실수 필드 변환. 실패하면 400 (NaN/Inf 도 거절 — JSON 직렬화를 깨뜨린다)."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{field}는 숫자여야 합니다: {value!r}")
+    if not math.isfinite(v):
+        raise HTTPException(400, f"{field}는 유한한 숫자여야 합니다: {value!r}")
+    return v
+
+
+def as_text(value, field: str, required: bool = False) -> str:
+    text = "" if value is None else str(value)
+    if required and not text.strip():
+        raise HTTPException(400, f"{field}은(는) 비울 수 없습니다")
+    return text.strip() if required else text
 
 
 def validate_point_type(data_type: str, byte_length) -> tuple[str, int]:
@@ -216,22 +262,37 @@ async def list_devices():
     return {"devices": state.STATE["cache"]["devices"]}
 
 
+def _device_fields(payload: dict) -> dict:
+    """기기 페이로드 → 검증·정규화된 컬럼 값 (제공된 필드만)."""
+    out: dict = {}
+    if payload.get("slave_address") is not None:
+        out["slave_address"] = as_int(payload["slave_address"], "slave_address", 1, 247)
+    if payload.get("name") is not None:
+        out["name"] = as_text(payload["name"], "기기 이름", required=True)
+    if payload.get("description") is not None:
+        out["description"] = as_text(payload["description"], "description")
+    for axis in ("pos_x", "pos_y", "pos_z"):
+        if payload.get(axis) is not None:
+            out[axis] = as_float(payload[axis], axis)
+    if payload.get("mesh_id") is not None:
+        out["mesh_id"] = as_text(payload["mesh_id"], "mesh_id").strip() or "box"   # 프런트 폼과 같은 폴백
+    return out
+
+
 @router.post("/api/devices")
 async def create_device(payload: dict):
     require_fields(payload, "slave_address")
     db = state.STATE["db"]
-    try:
-        slave = int(payload["slave_address"])
-    except (TypeError, ValueError):
-        raise HTTPException(400, "slave_address는 정수여야 합니다")
-    if not (1 <= slave <= 247):
-        raise HTTPException(400, "slave_address는 1~247")
+    if not str(payload.get("name") or "").strip():
+        payload = {**payload, "name": None}
+    f = _device_fields(payload)
+    slave = f["slave_address"]
     try:
         cur = await db.execute(
             "INSERT INTO devices (slave_address, name, description, pos_x, pos_y, pos_z, mesh_id) VALUES (?,?,?,?,?,?,?)",
-            (slave, payload.get("name", f"Device {slave}"), payload.get("description", ""),
-             float(payload.get("pos_x", 0)), float(payload.get("pos_y", 0)), float(payload.get("pos_z", 0)),
-             payload.get("mesh_id", "box")),
+            (slave, f.get("name", f"Device {slave}"), f.get("description", ""),
+             f.get("pos_x", 0.0), f.get("pos_y", 0.0), f.get("pos_z", 0.0),
+             f.get("mesh_id", "box")),
         )
         await db.commit()
     except aiosqlite.IntegrityError:
@@ -243,22 +304,17 @@ async def create_device(payload: dict):
 @router.put("/api/devices/{device_id}")
 async def update_device(device_id: int, payload: dict):
     db = state.STATE["db"]
-    allowed = {"slave_address": int, "name": str, "description": str, "pos_x": float, "pos_y": float, "pos_z": float, "mesh_id": str}
-    sets, args = [], []
-    for k, v in payload.items():
-        if k in allowed and v is not None:
-            sets.append(f"{k}=?")
-            args.append(allowed[k](v) if k != "slave_address" else int(v))
-    if not sets:
+    f = _device_fields(payload)
+    if not f:
         raise HTTPException(400, "수정할 필드가 없습니다")
     if not await row_exists(db, "devices", device_id):
         raise HTTPException(404, f"기기 {device_id} 없음")
-    args.append(device_id)
-    cur = await db.execute(f"UPDATE devices SET {', '.join(sets)} WHERE id=?", args)
-    if cur.rowcount == 0:
-        await db.rollback()
-        raise HTTPException(404, f"기기 {device_id} 없음")
-    await db.commit()
+    sets = ", ".join(f"{k}=?" for k in f)
+    try:
+        await db.execute(f"UPDATE devices SET {sets} WHERE id=?", [*f.values(), device_id])
+        await db.commit()
+    except aiosqlite.IntegrityError:
+        raise HTTPException(409, f"slave_address {f.get('slave_address')} 이미 존재")
     await state.refresh_cache()
     return {"ok": True}
 
@@ -285,31 +341,69 @@ async def list_datapoints(device_id: int | None = None):
     return {"data_points": pts}
 
 
+async def _point_fields(db, payload: dict, current: dict | None) -> dict:
+    """데이터 포인트 페이로드 → 검증·정규화된 컬럼 값.
+
+    ``current`` 가 None 이면 생성, 아니면 부분 수정(제공된 필드만 반환).
+    수정 시에도 최종 상태(기존 값 + 변경 값)가 규칙을 만족하는지 검사한다:
+    - data_type ↔ byte_length 자연 길이 일치 (타입만 바꾸면 길이를 자동으로 맞춘다)
+    - byte_index + byte_length ≤ 255 (프레임 len 필드가 1바이트)
+    - alarm_min ≤ alarm_max
+    """
+    out: dict = {}
+    if payload.get("device_id") is not None:
+        dev_id = as_int(payload["device_id"], "device_id")
+        if not await row_exists(db, "devices", dev_id):
+            raise HTTPException(404, f"기기 {dev_id} 없음")
+        out["device_id"] = dev_id
+    if payload.get("name") is not None:
+        out["name"] = as_text(payload["name"], "포인트 이름", required=True)
+    if payload.get("byte_index") is not None:
+        out["byte_index"] = as_int(payload["byte_index"], "byte_index", 0, engine.MAX_PAYLOAD - 1)
+
+    type_given = payload.get("data_type") is not None
+    len_given = payload.get("byte_length") is not None
+    if current is None or type_given or len_given:
+        dt_src = payload.get("data_type") if type_given else (current or {}).get("data_type", "UINT16")
+        out["data_type"], out["byte_length"] = validate_point_type(dt_src, payload.get("byte_length"))
+
+    if payload.get("scale") is not None:
+        scale = as_float(payload["scale"], "scale")
+        if scale == 0:
+            raise HTTPException(400, "scale은 0이 될 수 없습니다 (모든 값이 0으로 디코딩됩니다)")
+        out["scale"] = scale
+    if payload.get("unit") is not None:
+        out["unit"] = as_text(payload["unit"], "unit")
+    for key in ("alarm_min", "alarm_max"):
+        if key in payload:   # 명시적 null 은 경계 해제
+            out[key] = None if payload[key] is None else as_float(payload[key], key)
+
+    def effective(key, default=None):
+        return out[key] if key in out else (current or {}).get(key, default)
+
+    end = effective("byte_index", 0) + effective("byte_length", 0)
+    if end > engine.MAX_PAYLOAD:
+        raise HTTPException(
+            400, f"포인트가 페이로드 최대 길이({engine.MAX_PAYLOAD}B)를 벗어납니다 "
+                 f"(byte_index {effective('byte_index')} + 길이 {effective('byte_length')})")
+    lo, hi = effective("alarm_min"), effective("alarm_max")
+    if lo is not None and hi is not None and lo > hi:
+        raise HTTPException(400, f"alarm_min({lo})이 alarm_max({hi})보다 클 수 없습니다")
+    return out
+
+
 @router.post("/api/datapoints")
 async def create_datapoint(payload: dict):
     require_fields(payload, "device_id", "name", "byte_index")
     db = state.STATE["db"]
-    try:
-        dev_id = int(payload["device_id"])
-        byte_index = int(payload["byte_index"])
-    except (TypeError, ValueError):
-        raise HTTPException(400, "device_id와 byte_index는 정수여야 합니다")
-    if byte_index < 0:
-        raise HTTPException(400, "byte_index는 0 이상이어야 합니다")
-    dt, blen = validate_point_type(payload.get("data_type", "UINT16"), payload.get("byte_length"))
-    if not await row_exists(db, "devices", dev_id):
-        raise HTTPException(404, f"기기 {dev_id} 없음")
-    try:
-        cur = await db.execute(
-            "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (dev_id, payload["name"], byte_index, blen, dt,
-             float(payload.get("scale", 1.0)), payload.get("unit", ""),
-             payload.get("alarm_min"), payload.get("alarm_max")),
-        )
-        await db.commit()
-    except aiosqlite.IntegrityError as exc:
-        raise HTTPException(400, f"저장할 수 없습니다: {exc}")
+    f = await _point_fields(db, payload, None)
+    cur = await db.execute(
+        "INSERT INTO data_points (device_id, name, byte_index, byte_length, data_type, scale, unit, alarm_min, alarm_max)"
+        " VALUES (?,?,?,?,?,?,?,?,?)",
+        (f["device_id"], f["name"], f["byte_index"], f["byte_length"], f["data_type"],
+         f.get("scale", 1.0), f.get("unit", ""), f.get("alarm_min"), f.get("alarm_max")),
+    )
+    await db.commit()
     await state.refresh_cache()
     return {"id": cur.lastrowid}
 
@@ -317,50 +411,15 @@ async def create_datapoint(payload: dict):
 @router.put("/api/datapoints/{point_id}")
 async def update_datapoint(point_id: int, payload: dict):
     db = state.STATE["db"]
-    row = await fetch_one(db, "SELECT id, data_type, byte_length FROM data_points WHERE id=?", (point_id,))
-    if not row:
+    rows = await state.fetch_dicts(db, "SELECT * FROM data_points WHERE id=?", (point_id,))
+    if not rows:
         raise HTTPException(404, f"데이터 포인트 {point_id} 없음")
-    cur_type, cur_len = row[1], row[2]
-
-    # 타입을 바꾸면 바이트 길이를 맞춰준다 (변경하지 않으면 기존 값을 유지)
-    new_type = (payload.get("data_type") or cur_type).upper()
-    if new_type != cur_type:
-        new_type, new_len = validate_point_type(new_type, payload.get("byte_length"))
-    else:
-        new_len = payload.get("byte_length", cur_len)
-
-    allowed = {"device_id": int, "name": str, "byte_index": int, "byte_length": int,
-               "data_type": str, "scale": float, "unit": str, "alarm_min": float, "alarm_max": float}
-    sets, args = [], []
-    for k, v in payload.items():
-        if k not in allowed:
-            continue
-        if k in ("alarm_min", "alarm_max"):
-            # 알람 경계는 명시적으로 null을 주면 해제할 수 있게 한다
-            if v is None:
-                sets.append(f"{k}=NULL")
-            else:
-                sets.append(f"{k}=?")
-                args.append(float(v))
-            continue
-        if v is None:
-            continue
-        if k == "data_type":
-            sets.append(f"{k}=?")
-            args.append(new_type)
-        elif k == "byte_length":
-            sets.append(f"{k}=?")
-            args.append(int(new_len))
-        else:
-            sets.append(f"{k}=?")
-            args.append(allowed[k](v))
-    if not sets:
+    current = state._sanitize_point(rows[0])
+    f = await _point_fields(db, payload, current)
+    if not f:
         raise HTTPException(400, "수정할 필드가 없습니다")
-    args.append(point_id)
-    cur = await db.execute(f"UPDATE data_points SET {', '.join(sets)} WHERE id=?", args)
-    if cur.rowcount == 0:
-        await db.rollback()
-        raise HTTPException(404, f"데이터 포인트 {point_id} 없음")
+    sets = ", ".join(f"{k}=?" for k in f)
+    await db.execute(f"UPDATE data_points SET {sets} WHERE id=?", [*f.values(), point_id])
     await db.commit()
     await state.refresh_cache()
     return {"ok": True}
@@ -387,32 +446,41 @@ async def list_relations():
     return {"relations": state.STATE["cache"]["relations"]}
 
 
+async def _relation_fields(db, payload: dict) -> dict:
+    """관계 페이로드 → 검증·정규화된 컬럼 값 (제공된 필드만)."""
+    out: dict = {}
+    for key in ("source_point_id", "target_point_id"):
+        if payload.get(key) is not None:
+            pid = as_int(payload[key], key)
+            if not await row_exists(db, "data_points", pid):
+                raise HTTPException(404, f"데이터 포인트 {pid} 없음")
+            out[key] = pid
+    if payload.get("condition_op") is not None:
+        op = payload["condition_op"]
+        if op not in VALID_OPS:
+            raise HTTPException(400, f"지원하지 않는 조건 연산자: {op} (사용 가능: {', '.join(VALID_OPS)})")
+        out["condition_op"] = op
+    if payload.get("threshold") is not None:
+        out["threshold"] = as_float(payload["threshold"], "threshold")
+    if payload.get("description") is not None:
+        out["description"] = as_text(payload["description"], "description")
+    if payload.get("color") is not None:
+        out["color"] = as_text(payload["color"], "color", required=True)
+    return out
+
+
 @router.post("/api/relations")
 async def create_relation(payload: dict):
     require_fields(payload, "source_point_id", "target_point_id", "threshold")
     db = state.STATE["db"]
-    op = payload.get("condition_op", ">")
-    if op not in VALID_OPS:
-        raise HTTPException(400, f"지원하지 않는 조건 연산자: {op} (사용 가능: {', '.join(VALID_OPS)})")
-    try:
-        src_id = int(payload["source_point_id"])
-        tgt_id = int(payload["target_point_id"])
-        threshold = float(payload["threshold"])
-    except (TypeError, ValueError):
-        raise HTTPException(400, "source/target_point_id와 threshold는 숫자여야 합니다")
-    for pid in (src_id, tgt_id):
-        if not await row_exists(db, "data_points", pid):
-            raise HTTPException(404, f"데이터 포인트 {pid} 없음")
-    try:
-        cur = await db.execute(
-            "INSERT INTO data_relations (source_point_id, target_point_id, condition_op, threshold, description, color)"
-            " VALUES (?,?,?,?,?,?)",
-            (src_id, tgt_id, op, threshold,
-             payload.get("description", ""), payload.get("color", "#22d3ee")),
-        )
-        await db.commit()
-    except aiosqlite.IntegrityError as exc:
-        raise HTTPException(400, f"저장할 수 없습니다: {exc}")
+    f = await _relation_fields(db, payload)
+    cur = await db.execute(
+        "INSERT INTO data_relations (source_point_id, target_point_id, condition_op, threshold, description, color)"
+        " VALUES (?,?,?,?,?,?)",
+        (f["source_point_id"], f["target_point_id"], f.get("condition_op", ">"), f["threshold"],
+         f.get("description", ""), f.get("color", "#22d3ee")),
+    )
+    await db.commit()
     await state.refresh_cache()
     return {"id": cur.lastrowid}
 
@@ -420,23 +488,13 @@ async def create_relation(payload: dict):
 @router.put("/api/relations/{relation_id}")
 async def update_relation(relation_id: int, payload: dict):
     db = state.STATE["db"]
-    allowed = {"source_point_id": int, "target_point_id": int, "condition_op": str,
-               "threshold": float, "description": str, "color": str}
-    sets, args = [], []
-    for k, v in payload.items():
-        if k not in allowed or v is None:
-            continue
-        if k == "condition_op" and v not in VALID_OPS:
-            raise HTTPException(400, f"지원하지 않는 조건 연산자: {v} (사용 가능: {', '.join(VALID_OPS)})")
-        sets.append(f"{k}=?")
-        args.append(allowed[k](v))
-    if not sets:
+    f = await _relation_fields(db, payload)
+    if not f:
         raise HTTPException(400, "수정할 필드가 없습니다")
-    args.append(relation_id)
-    cur = await db.execute(f"UPDATE data_relations SET {', '.join(sets)} WHERE id=?", args)
-    if cur.rowcount == 0:
-        await db.rollback()
+    if not await row_exists(db, "data_relations", relation_id):
         raise HTTPException(404, f"관계 {relation_id} 없음")
+    sets = ", ".join(f"{k}=?" for k in f)
+    await db.execute(f"UPDATE data_relations SET {sets} WHERE id=?", [*f.values(), relation_id])
     await db.commit()
     await state.refresh_cache()
     return {"ok": True}
@@ -488,22 +546,33 @@ async def db_backup():
     SQLite 백업 API를 쓴다. GET/POST 둘 다 지원 (프런트는 GET으로 파일 다운로드).
     """
     db = state.STATE["db"]
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    dst = state.DATA_DIR / f"fieldmon-backup-{stamp}.db"
-    n = 1
-    while dst.exists():
-        dst = state.DATA_DIR / f"fieldmon-backup-{stamp}-{n}.db"
-        n += 1
+    filename = f"fieldmon-backup-{time.strftime('%Y%m%d-%H%M%S')}.db"
+    # 임시 파일에 스냅샷을 만들고 전송이 끝나면 지운다 — 데이터 디렉터리에
+    # 백업 파일이 다운로드 횟수만큼 쌓여 디스크를 채우지 않게 한다.
+    fd, tmp_path = tempfile.mkstemp(prefix="fieldmon-backup-", suffix=".db.tmp", dir=state.DATA_DIR)
+    os.close(fd)
     # sqlite3 백업 API는 경로 문자열이 아니라 대상 커넥션을 받는다
-    dst_conn = sqlite3.connect(str(dst))
+    dst_conn = sqlite3.connect(tmp_path)
     try:
         await db.backup(dst_conn)
-    finally:
+    except Exception:
         dst_conn.close()
-    return FileResponse(dst, filename=dst.name, media_type="application/octet-stream")
+        _unlink_quietly(tmp_path)
+        raise
+    dst_conn.close()
+    return FileResponse(tmp_path, filename=filename, media_type="application/octet-stream",
+                        background=BackgroundTask(_unlink_quietly, tmp_path))
 
 
-@router.get("/api/db/reset")
+def _unlink_quietly(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+# 파괴적 작업이므로 POST 만 허용한다. GET 을 열어 두면 링크 미리보기·프리페치·
+# 브라우저 주소창 자동완성만으로 DB 가 초기화될 수 있다.
 @router.post("/api/db/reset")
 async def db_reset():
     """시드 데이터로 되돌린다. 메모리 상태(최신값/패킷 버퍼/카운터)도 함께 비운다.
@@ -627,6 +696,15 @@ def _num_or_none(v):
         raise HTTPException(400, f"숫자여야 합니다: {v!r}")
 
 
+def _deadband(v) -> float:
+    if v is None or v == "":
+        return 0.0
+    db = as_float(v, "deadband")
+    if db < 0:
+        raise HTTPException(400, f"deadband는 0 이상이어야 합니다 (요청: {db})")
+    return db
+
+
 #: 통계 창 지원 목록 — "?window=300s|3600s|86400s"
 TAG_WINDOWS = {"300s": 300, "3600s": 3600, "86400s": 86400}
 
@@ -679,7 +757,7 @@ async def create_tag_group(payload: dict):
         cur = await db.execute(
             "INSERT INTO tag_groups (name, description, color, sort_order) VALUES (?,?,?,?)",
             (name, str(payload.get("description") or ""),
-             str(payload.get("color") or "#22d3ee"), int(payload.get("sort_order") or 0)),
+             str(payload.get("color") or "#22d3ee"), as_int(payload.get("sort_order") or 0, "sort_order")),
         )
         await db.commit()
     except aiosqlite.IntegrityError:
@@ -692,7 +770,6 @@ async def delete_tag_group(group_id: int):
     db = state.STATE["db"]
     cur = await db.execute("DELETE FROM tag_groups WHERE id=?", (group_id,))
     if cur.rowcount == 0:
-        await db.rollback()
         raise HTTPException(404, f"그룹 {group_id} 없음")
     await db.commit()
     await state.refresh_cache()
@@ -736,9 +813,9 @@ async def create_tag(payload: dict):
 
     group_id = payload.get("group_id")
     if group_id is not None:
-        if not await row_exists(db, "tag_groups", int(group_id)):
+        group_id = as_int(group_id, "group_id")
+        if not await row_exists(db, "tag_groups", group_id):
             raise HTTPException(404, f"그룹 {group_id} 없음")
-        group_id = int(group_id)
 
     try:
         cur = await db.execute(
@@ -749,10 +826,10 @@ async def create_tag(payload: dict):
             (name, str(payload.get("description") or ""), group_id, kind, source,
              binding["device_id"], binding["point_id"], binding["device_slave"], binding["point_name"],
              str(payload.get("unit") or ""),
-             int(payload["precision"]) if payload.get("precision") is not None else None,
+             as_int(payload["precision"], "precision", 0, 10) if payload.get("precision") is not None else None,
              _num_or_none(payload.get("warn_low")), _num_or_none(payload.get("warn_high")),
              _num_or_none(payload.get("alarm_low")), _num_or_none(payload.get("alarm_high")),
-             float(payload.get("deadband") or 0.0),
+             _deadband(payload.get("deadband")),
              str(payload.get("color") or "#22d3ee"),
              1 if as_bool(payload.get("enabled"), True) else 0,
              expression),
@@ -800,16 +877,16 @@ async def update_tag(tag_id: int, payload: dict):
         if key in payload:
             sets.append(f"{key}=?"); args.append(_num_or_none(payload[key]))
     if "deadband" in payload:
-        sets.append("deadband=?"); args.append(float(payload["deadband"] or 0))
+        sets.append("deadband=?"); args.append(_deadband(payload["deadband"]))
     if "precision" in payload:
         sets.append("precision=?")
-        args.append(int(payload["precision"]) if payload["precision"] is not None else None)
+        args.append(as_int(payload["precision"], "precision", 0, 10) if payload["precision"] is not None else None)
     if "group_id" in payload:
         gid = payload["group_id"]
         if gid is not None:
-            if not await row_exists(db, "tag_groups", int(gid)):
+            gid = as_int(gid, "group_id")
+            if not await row_exists(db, "tag_groups", gid):
                 raise HTTPException(404, f"그룹 {gid} 없음")
-            gid = int(gid)
         sets.append("group_id=?"); args.append(gid)
     if "enabled" in payload:
         sets.append("enabled=?"); args.append(1 if as_bool(payload["enabled"]) else 0)
@@ -876,7 +953,6 @@ async def delete_tag(tag_id: int):
         )
     cur = await db.execute("DELETE FROM tags WHERE id=?", (tag_id,))
     if cur.rowcount == 0:
-        await db.rollback()
         raise HTTPException(404, f"태그 {tag_id} 없음")
     await db.commit()
     await state.refresh_cache()
@@ -1119,7 +1195,6 @@ async def create_alarm_rule(payload: dict):
         )
         await db.commit()
     except aiosqlite.IntegrityError:
-        await db.rollback()
         raise HTTPException(409, f"규칙 이름 '{data['name']}' 이(가) 이미 존재합니다")
     return await _fetch_rule(db, cur.lastrowid)
 
@@ -1142,7 +1217,6 @@ async def update_alarm_rule(rule_id: int, payload: dict):
             f"UPDATE alarm_rules SET {sets}, updated_at=datetime('now') WHERE id=?", params)
         await db.commit()
     except aiosqlite.IntegrityError:
-        await db.rollback()
         raise HTTPException(409, f"규칙 이름 '{data.get('name')}' 이(가) 이미 존재합니다")
     return await _fetch_rule(db, rule_id)
 
@@ -1152,7 +1226,6 @@ async def delete_alarm_rule(rule_id: int):
     db = state.STATE["db"]
     cur = await db.execute("DELETE FROM alarm_rules WHERE id=?", (rule_id,))
     if cur.rowcount == 0:
-        await db.rollback()
         raise HTTPException(404, f"규칙 {rule_id} 없음")
     await db.commit()
     # 런타임 쿨다운 키도 정리
