@@ -94,7 +94,29 @@ def load_pages() -> list[Page]:
         pages.append(Page(src=src, slug=slug, title=meta["title"], nav=meta.get("nav", meta["title"]),
                           group=meta.get("group", ""), description=meta.get("description", ""),
                           body_md=body))
+    # 번호만 다른 같은 이름의 원고(예: 장 번호를 바꾸면서 옛 파일을 남긴 경우)는 같은 페이지를
+    # 서로 덮어쓰고 사이드바에 두 번 나온다 — 조용히 넘어가지 않고 멈춘다.
+    by_slug: dict[str, list[str]] = {}
+    for p in pages:
+        by_slug.setdefault(p.slug, []).append(p.src.name)
+    dupes = {s: names for s, names in by_slug.items() if len(names) > 1}
+    if dupes:
+        lines = "\n".join(f"  {s}.html ← {', '.join(names)}" for s, names in dupes.items())
+        sys.exit(f"같은 페이지로 만들어지는 원고가 여러 개입니다. 옛 파일을 지우거나 이름을 바꾸세요:\n{lines}")
     return pages
+
+
+def check_links(pages: list[Page]) -> None:
+    """원고 사이 링크 대상이 없으면 경고한다 (장 번호를 바꾼 뒤 남은 옛 링크 찾기)."""
+    names = {p.src.name for p in pages}
+    broken = []
+    for p in pages:
+        for target in re.findall(r"\]\(([\w.-]+\.md)(?:#[^)]*)?\)|href=\"([\w.-]+\.md)", p.body_md):
+            name = target[0] or target[1]
+            if name not in names:
+                broken.append(f"  {p.src.name} → {name}")
+    if broken:
+        print("경고: 없는 원고로 가는 링크\n" + "\n".join(sorted(set(broken))))
 
 
 # ---------------------------------------------------------------- 변환
@@ -326,6 +348,7 @@ def main() -> None:
 
     today = dt.date.today().isoformat()
     pages = load_pages()
+    check_links(pages)
     slug_by_src = {p.src.name: p.slug for p in pages}
     for p in pages:
         render(p, slug_by_src)

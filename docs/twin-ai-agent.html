@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>25. AI 에이전트로 트윈 만들기 — FieldMon 사용설명서</title>
+<meta name="description" content="AI 코딩 에이전트에게 트윈 제작을 맡기는 방법 — 기본 트윈 플레이북, CAD·파츠리스트 기반 설비 트윈 플레이북(자료 꾸러미·규칙 파일·단계별 지시문·승인 게이트), 검토와 흔한 실패">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html" class="active" aria-current="page">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="25-ai-에이전트로-트윈-만들기">25. AI 에이전트로 트윈 만들기</h1>
+<p>Claude Code 같은 AI 코딩 에이전트에게 트윈 제작을 맡길 때의 안내입니다. 이 표준의 예제·도구·LINK 분류기 트윈은 모두 에이전트와 함께 만들었고,
+이 장은 그 과정에서 효과가 있었던 방법과 실제로 겪은 실패를 정리한 것입니다.</p>
+<p>핵심은 세 가지입니다. <strong>사실을 지어내지 않게 하고, 단계마다 사람이 확인하는 지점을 두고, 화면과 스크립트로 직접 확인하게 한다.</strong></p>
+<h2 id="무엇을-맡기고-무엇을-지킬까">무엇을 맡기고 무엇을 지킬까</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>에이전트가 잘하는 일</th>
+<th>사람이 지켜야 할 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>자료 읽기·교차 대조 (BOM ↔ CAD ↔ I/O 표 ↔ 래더) 와 불일치 목록</td>
+<td>불일치 중 어느 쪽이 맞는지 결정, 질문에 답하기</td>
+</tr>
+<tr>
+<td>CAD 변환·노드 대장·대조표 실행과 장치 대장 초안</td>
+<td>대체 모델·누락 부품의 최종 판단, 공정 담당자 검토</td>
+</tr>
+<tr>
+<td>배치 측정(노드 바운딩) · 절차적 보충 모델 · 재질 규칙</td>
+<td>실제 설비·도면과의 대조 (사진·현장)</td>
+</tr>
+<tr>
+<td>래더를 렁 순서 그대로 옮기기, 회귀 시나리오 작성·실행</td>
+<td>래더 원문의 애매한 접점 확인 (a/b 접점·엣지)</td>
+</tr>
+<tr>
+<td>레지스터 맵 초안 · 주소표·데이터셋 생성 · <code>verify</code></td>
+<td>맵 승인 (PLC 담당자), 명령 허용 여부·인터록</td>
+</tr>
+<tr>
+<td>트윈 서버·모듈·Docker·점검 스크립트</td>
+<td>실제 GPU 화면·실제 PLC 에서의 최종 확인</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="준비-공통">준비 (공통)</h2>
+<ol>
+<li>
+<p><strong>규칙 파일</strong> — <code>frontend/src/twins/AGENTS.md</code> 가 Digital Twin 폴더의 작업 규칙입니다. 에이전트가 저장소 최상위 규칙 파일만 읽는다면 거기에 한 줄을 추가합니다.</p>
+<p><code>markdown
+- 디지털 트윈 작업(frontend/src/twins/, tools/twin-*)은 frontend/src/twins/AGENTS.md 와 docs/content/15~25 장을 따른다.</code></p>
+</li>
+<li>
+<p><strong>실행 환경</strong> — FieldMon 백엔드(포인트 이름을 API 로 확인), Node 20+, Python 3.10+, 설비 트윈이면 FreeCAD 1.1 콘솔.</p>
+</li>
+<li><strong>확인 수단</strong> — 에이전트가 "직접 보고" 확인하게 하는 도구입니다. 이것이 없으면 에이전트는 추측으로 "완료" 를 보고합니다.</li>
+</ol>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>도구</th>
+<th>확인하는 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frontend/scripts/twin_check.py &lt;id&gt; --offline</code></td>
+<td>트윈이 뜨는지 · 점검 칩 · 전환 반복 · 오프라인 처리 · 콘솔 오류 + 스크린샷</td>
+</tr>
+<tr>
+<td><code>tools/twin-cad/build_glb.mjs</code> · <code>match_parts.py</code></td>
+<td>변환 결과(크기·삼각형) · 노드 대장 · CAD↔BOM 대조</td>
+</tr>
+<tr>
+<td><code>npm run sim:check</code> (설비 트윈 앱)</td>
+<td>소프트 PLC·플랜트 회귀 시나리오</td>
+</tr>
+<tr>
+<td><code>tools/twin-interface/regmap.py check / verify</code></td>
+<td>맵 무결성 · FieldMon 구성 · 실제 값 대조</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="플레이북-a-기본-트윈">플레이북 A — 기본 트윈</h2>
+<p>데이터셋의 포인트로 상태를 보여 주는 트윈(패턴 A)입니다.</p>
+<h3 id="트윈-브리프">트윈 브리프</h3>
+<p>에이전트(와 동료)가 추측하지 않도록 사실과 요구를 한 장에 적습니다. 비워 둔 칸은 에이전트가 <strong>질문하게</strong> 합니다.</p>
+<pre><code class="language-markdown"># 트윈 브리프 — &lt;트윈 이름&gt;
+## 목적
+- 누가 어디서 보나: (예: 관제실 대형 화면, 운전원)
+- 무엇을 한눈에 알아야 하나: (예: 어느 설비가 멈췄는지, 탱크 수위, 배관 흐름)
+## 데이터
+- 데이터셋 id: &lt;GET /api/datasets 의 current&gt; · 백엔드: http://localhost:8710
+## 설비 (배치표)
+| 국번 | 기기 이름 | 모델 | 위치 x, z (m) | 비고 |
+## 움직임 (바인딩 요구)
+| 국번 | 포인트 이름 | 보여 줄 방법 | 범위·근거 |
+## 명령 — 허용: 없음 / 있음 (주소·코드·확인 문구·인터록 담당자)
+## 대상 환경 — 화면 해상도·PC 사양
+## 완료 조건 — 24장 점검표 + twin_check.py --offline 통과 + 스크린샷 3장(정상·오프라인·선택)
+</code></pre>
+<h3 id="지시문">지시문</h3>
+<p>한 번에 전부 시키지 말고 <strong>단계마다 결과를 확인</strong>합니다. <code>&lt; &gt;</code> 만 바꿔 붙여 넣으세요.</p>
+<pre><code class="language-text">[1. 조사 — 코드 수정 없음]
+frontend/src/twins/AGENTS.md 와 docs/content/15·18·19장을 읽어라. 코드는 아직 고치지 마라.
+백엔드(&lt;http://localhost:8710&gt;)에서 /api/datasets, /api/devices, /api/datapoints 를 조회해 첨부한 브리프의 &quot;움직임&quot; 표와 대조하고 보고하라:
+1) 데이터셋에 없는 포인트  2) 각 포인트의 단위·알람 범위  3) 효과 제안표 (노드 · 포인트 · 효과 · 범위 · 근거)  4) 질문
+</code></pre>
+<pre><code class="language-text">[2. 뼈대]
+_template 을 frontend/src/twins/&lt;id&gt;/ 로 복사하고 registry.ts 에 datasets: ['&lt;데이터셋 id&gt;'] 로 등록하라.
+npx tsc -b, npx oxlint src/twins, npm run build 를 통과시키고 dist/assets 에 &lt;id&gt; 청크가 따로 생겼는지 보고하라.
+</code></pre>
+<pre><code class="language-text">[3. 모델·바인딩]
+브리프의 설비를 절차적 모델로 만들고 (examples/factory-line/machines.ts 참고), 1단계 효과 제안표를 layout.ts 의 BINDINGS 로 옮겨라.
+포인트 이름은 /api/datapoints 에서 복사한다. 값을 직접 대입하지 말고 bind() 효과만 쓴다. 설비마다 경계 상자 크기(m)를 표로 보고하라.
+</code></pre>
+<pre><code class="language-text">[4. 검증·보고]
+python frontend/scripts/twin_check.py &lt;id&gt; --offline --switch 10 결과 전문, 스크린샷 3장(정상 · 오프라인 · Live Monitor 에서 기기를 고른 뒤),
+콘솔 경고 목록을 보고하라. 확인하지 못한 항목(실제 GPU 성능 등)은 확인하지 못했다고 적어라.
+</code></pre>
+<h2 id="플레이북-b-cad-파츠리스트로-설비-트윈">플레이북 B — CAD · 파츠리스트로 설비 트윈</h2>
+<p>사용자의 실제 CAD 와 자료로 동작을 재현하는 설비 트윈을 만들고 FieldMon 과 통신 인터페이스를 맞추는 과정입니다. 단계는 <a href="twin-process.html">17장</a>과 같습니다.</p>
+<h3 id="자료-꾸러미">자료 꾸러미</h3>
+<p>에이전트가 찾아 헤매지 않도록 한 폴더에 모으고, 각 파일이 무엇인지 적은 목록을 둡니다.</p>
+<pre><code>plant-input/
+├── README.md            자료 목록 — 파일마다 &quot;무엇·날짜·정본 여부·쓰지 말 부분&quot; 한 줄씩
+├── cad/plant.step       어셈블리 STEP (그려진 자세 메모: &quot;스토퍼는 전진 자세&quot;)
+├── bom/Part List.xlsx   파츠리스트
+├── io/변수표.csv         I/O·변수표 (인코딩 메모: CP949)
+├── plc/                 래더 PDF·IL 출력·플로우차트·에러표 (없으면 &quot;없음 — 제안 프로그램 작성&quot;)
+├── comm/                통신 계통도, 장비 Modbus 맵
+├── photos/              실물 사진
+└── decisions.md         결정 사항 (날짜·근거)
+</code></pre>
+<div class="admonition warning">
+<p class="admonition-title">파일 이름을 믿지 말 것</p>
+<p>실제 프로젝트에서 파일 이름과 내용이 뒤바뀐 경우가 있었습니다 (<code>.js</code> 라는 파일이 HTML, <code>.csv</code> 라는 파일이 JavaScript).
+매뉴얼에는 다른 프로젝트에서 가져온 템플릿 페이지(다른 PLC 모델, 둥근 숫자의 성능 표)가 섞여 있었습니다.
+에이전트에게 <strong>"이름이 아니라 내용을 열어 확인하고, 템플릿성 내용은 쓰지 말 것"</strong> 을 지시하세요.</p>
+</div>
+<h3 id="프로젝트-규칙-파일">프로젝트 규칙 파일</h3>
+<p>설비 트윈 저장소의 최상위 규칙 파일(<code>CLAUDE.md</code> · <code>AGENTS.md</code>)에 두는 내용입니다. 에이전트는 매번 이 파일부터 읽습니다.</p>
+<pre><code class="language-markdown"># &lt;설비&gt; 트윈 — 작업 규칙
+
+## 근거 자료 (정본)
+- 형상·배치: cad/plant.step → src/assets/plant.glb (tools/twin-cad)
+- 사양(모델명·제조사·수량): bom/Part List.xlsx — 형상은 CAD, 사양은 BOM
+- I/O: io/변수표.csv (CP949) · 동작: plc/ 래더 (렁 순서 그대로 이식)
+- 통신: register_map.json — FieldMon 데이터셋·트윈 서버·PLC 주소표의 유일한 원본
+- 쓰지 말 것: 매뉴얼 p.4–6 (템플릿), …
+
+## 절대 규칙
+1. 근거 없는 값은 사실처럼 쓰지 않는다. 파일에 없는 값은 [추정] 태그 + 근거, 추정 목록에 올린다.
+2. 래더는 고치지 않고 옮긴다. 안 맞으면 배치를 의심하고 '발견 사항'에 기록한다.
+3. 레지스터 맵 외에 주소를 손으로 적지 않는다. 생성 파일은 직접 고치지 않는다.
+4. 3D 를 바꿨으면 스크린샷을 찍어 직접 본 뒤에 &quot;됐다&quot; 고 말한다.
+5. 승인 게이트(자료 분석 · 장치 대장 · 레지스터 맵)에서 멈추고 사람의 답을 기다린다.
+6. 실행하지 않은 검사를 통과했다고 쓰지 않는다. 틀린 판단은 틀렸다고 말하고 고친다.
+
+## 명령
+npm run sim:check · npm run build · node tools/twin-cad/build_glb.mjs … · python tools/twin-interface/regmap.py verify …
+
+## 발견 사항 / 미확인 사항
+- (에이전트가 마일스톤마다 갱신)
+</code></pre>
+<h3 id="단계별-지시문">단계별 지시문</h3>
+<p>◆ 는 승인 게이트입니다 — 에이전트가 보고하고 멈추면, 사람이 답한 뒤 다음 단계를 지시합니다.</p>
+<pre><code class="language-text">[0. 자료 파악 ◆ — 코드 수정 없음]
+plant-input/ 의 자료를 모두 읽고 분석 보고서를 써라. 파일 이름이 아니라 내용을 확인한다.
+1) 자료별 요약과 정본 여부  2) 교차 대조 결과 — BOM ↔ CAD 라벨, I/O 표 ↔ 결선도 ↔ 래더 변수, 매뉴얼의 템플릿성 내용
+3) 불일치 목록 (어느 쪽을 택할지 제안 + 이유)  4) 자료에 없어 추정해야 할 값  5) 질문
+보고하고 멈춰라.
+</code></pre>
+<pre><code class="language-text">[1~2. CAD 변환과 대조]
+tools/twin-cad 로 cad/plant.step 을 변환하라 (--uv 는 벨트 노드, --drop 은 워크피스 노드 — 노드 이름은 tree.txt 에서 찾는다).
+결과 크기·삼각형 수, 전체 바운딩(CAD mm)이 도면 치수와 맞는지 보고하라. 이어서 partslist.py → match_parts.py 로 대조표를 만들고,
+exact/similar/none 별로 정리하라. similar 와 unmatched 는 사진·도면으로 확인할 후보 목록으로 보고하라.
+</code></pre>
+<pre><code class="language-text">[3. 장치 대장 ◆]
+대조표와 I/O 표로 data/units.ts 장치 대장 초안을 만들어라 (docs/content/20장 형식).
+모든 I/O 주소가 어떤 장치에 속해야 한다 — 남는 주소와 장치가 없는 BOM 품목을 따로 보고하라.
+움직이는 장치는 이동부 노드·방향·스트로크(모델명 근거)·그려진 자세를 적는다. CAD 에 없는 부품은 절차적 보충 후보로 표시한다. 보고하고 멈춰라.
+</code></pre>
+<pre><code class="language-text">[4~5. 배치와 3D]
+노드 대장 바운딩으로 data/layout.ts 를 채워라. 모든 값에 [CAD 노드명] 또는 [추정 — 이유] 태그를 단다.
+runtime/cad.ts 로 재질 규칙·이동부·광축·표시등을 붙이고, 규칙 밖 메시 목록이 무엇인지 보고하라.
+스크린샷 3장(전체 · 이동부 근접 · 센서 근접)을 찍어 직접 확인하고, 회색 덩어리·누운 모델·엉뚱한 축이 없는지 적어라.
+</code></pre>
+<pre><code class="language-text">[6~7. 설비 동작 모델]
+docs/content/21장 규칙대로 src/sim/ 을 만들어라. 래더가 있으면 렁 순서 그대로 (렁 번호 주석), 없으면 유닛·스텝 제안 프로그램.
+플랜트 값은 layout.ts 와 BOM 사양에서만 가져온다. 회귀 시나리오(정상 흐름 · 센서 단선 · 통신 단선 · 비상정지 → 복귀)를 만들고
+npm run sim:check 결과 전문을 보고하라. 래더가 배치에서 돌지 않으면 래더를 고치지 말고 정합성 계산과 함께 '발견 사항'에 기록하라.
+</code></pre>
+<pre><code class="language-text">[8. 레지스터 맵 ◆]
+docs/content/23장 설계 규칙으로 register_map.json 초안을 만들어라 (기기 = 의미 단위, 20워드 블록, I/O 는 이미지 워드, 하트비트, 명령 레지스터).
+장치 대장의 fieldmon.slave 를 채우고, regmap.py check 와 doc 을 돌려 PLC 주소표를 만들어라. 보고하고 멈춰라 — PLC 담당자 검토가 필요하다.
+</code></pre>
+<pre><code class="language-text">[9. 트윈 서버 · FieldMon 연동]
+docs/content/22장 구조로 트윈 서버(sim 모드)를 만들어라 — 맵의 모든 src 가 구현되지 않으면 시작하지 않게 한다.
+regmap.py dataset 으로 FieldMon 데이터셋을 만들거나 apply 로 등록하고, regmap.py verify --modbus &lt;트윈 서버&gt; 결과 전문을 보고하라.
+Digital Twin 모듈은 mountApp 어댑터로 만들고 twin_check.py 를 통과시켜라. 정보 카드의 SCADA 값이 Live Monitor 값과 같은지 스크린샷으로 보여라.
+</code></pre>
+<pre><code class="language-text">[10. 리허설]
+plc-test 오버레이(에뮬레이터를 PLC 자리에)로 띄워 트윈이 &quot;실제 PLC 연동&quot; 으로 움직이는지, 섀도 불일치 목록, SCADA 명령 왕복을 확인하고 보고하라.
+실제 PLC 에서 확인하지 못한 것은 확인하지 못했다고 적어라.
+</code></pre>
+<h3 id="자료-읽는-요령-에이전트에게-알려-줄-것">자료 읽는 요령 (에이전트에게 알려 줄 것)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>자료</th>
+<th>요령</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PDF (래더·결선도)</td>
+<td>한글이 CID 폰트면 텍스트 추출이 깨진다 → 페이지를 이미지로 본다. 애매한 접점(a/b, P/N 엣지, SET/RST)은 확대해서 확인</td>
+</tr>
+<tr>
+<td>엑셀 BOM</td>
+<td><code>partslist.py</code> (openpyxl 불필요). 병합 셀·합계 행·사진 행을 구분</td>
+</tr>
+<tr>
+<td>CSV 변수표</td>
+<td>인코딩부터 확인 (XG5000 출력은 CP949 가 흔하다)</td>
+</tr>
+<tr>
+<td>STEP</td>
+<td>직접 읽지 말고 <code>build_glb.mjs</code> → 노드 대장·트리로</td>
+</tr>
+<tr>
+<td>사진</td>
+<td>진행 방향·센서 종류 판별 (반사판 쌍 = 미러형, 수직 실린더 = 스토퍼). 치수는 알려진 길이로 mm/px — 같은 깊이끼리만</td>
+</tr>
+<tr>
+<td>손그림 계통도</td>
+<td>판독한 내용을 표로 옮겨 사람에게 확인받는다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="에이전트-규칙-요약">에이전트 규칙 요약</h2>
+<p><code>AGENTS.md</code> 와 프로젝트 규칙 파일의 핵심입니다. 지시문에 함께 적어 두면 더 확실합니다.</p>
+<ul>
+<li><strong>사실 먼저</strong> — 포인트 이름은 API, 치수는 노드 대장, 사양은 BOM 에서. 모르면 지어내지 말고 묻는다.</li>
+<li><strong>형상은 CAD, 사양은 BOM</strong> — 차이는 지우지 말고 병기한다.</li>
+<li><strong>래더는 고치지 않는다</strong> — 안 맞으면 배치를 의심하고 기록한다.</li>
+<li><strong>주소는 맵에서만</strong> — 생성 파일은 직접 고치지 않는다.</li>
+<li><strong>범위</strong> — 맡긴 폴더만 고친다. FieldMon 규격·프레임워크·백엔드는 제안만 한다. 새 의존성은 묻는다.</li>
+<li><strong>정직한 화면</strong> — stale 이면 멈춤·회색. 추정은 구분해서 보인다.</li>
+<li><strong>보고</strong> — 통과한 것과 확인하지 못한 것을 나눠 보고한다. 화면을 보지 않고 "완료" 라고 하지 않는다.</li>
+</ul>
+<h2 id="사람의-검토">사람의 검토</h2>
+<ul>
+<li>[ ] 바뀐 파일이 맡긴 범위뿐인가 (<code>git status</code>), 새 의존성이 없는가</li>
+<li>[ ] 분석 보고서의 불일치마다 결정이 기록되어 있는가</li>
+<li>[ ] 장치 대장을 공정 담당자가 읽고 동의했는가 — 모든 I/O 가 장치에 속하는가</li>
+<li>[ ] 배치표에 태그 없는 값이 없는가 (<code>grep</code> 으로 <code>[CAD</code> · <code>[추정</code> 없는 숫자 찾기)</li>
+<li>[ ] 스크린샷이 기대와 같은가 — 특히 <strong>오프라인 스크린샷이 회색·정지</strong> 인가</li>
+<li>[ ] <code>sim:check</code> · <code>twin_check</code> · <code>regmap verify</code> 결과가 전부 통과인가</li>
+<li>[ ] 레지스터 맵을 PLC 담당자가 승인했는가</li>
+<li>[ ] 실제 PC(GPU)·실제 PLC 에서 직접 확인했는가</li>
+</ul>
+<h2 id="흔한-실패와-대처">흔한 실패와 대처</h2>
+<p>실제 작업에서 본 것들입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>실패</th>
+<th>알아차리는 방법</th>
+<th>막는 방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>포인트 이름·모델명을 그럴듯하게 지어냄</td>
+<td>머리 <strong>점검</strong> 칩, 대조표에 없는 값</td>
+<td>조사 단계를 분리하고 API·BOM 근거를 요구</td>
+</tr>
+<tr>
+<td>파일 이름만 보고 자료를 오해</td>
+<td>분석 보고서의 모순</td>
+<td>"내용을 열어 확인" 지시, 자료 목록 README</td>
+</tr>
+<tr>
+<td>매뉴얼 템플릿 내용을 사실로 씀</td>
+<td>BOM 과 다른 PLC 모델·둥근 숫자</td>
+<td>쓰지 말 페이지를 규칙 파일에 명시</td>
+</tr>
+<tr>
+<td>mm↔m, Z-up↔Y-up 혼동 → 누운 모델·거대한 설비</td>
+<td>스크린샷, 전체 바운딩</td>
+<td>변환은 <code>CAD_ROOT</code> 한 번, 치수 표 보고</td>
+</tr>
+<tr>
+<td><code>add</code> 로 노드를 옮겨 위치가 틀어짐</td>
+<td>스크린샷</td>
+<td><code>runtime/cad.ts</code> 의 <code>mover</code>·<code>rotor</code> 사용</td>
+</tr>
+<tr>
+<td>회색 덩어리 (재질 규칙 누락)</td>
+<td><code>applyMaterials</code> 의 규칙 밖 목록</td>
+<td>목록을 보고서에 포함하게</td>
+</tr>
+<tr>
+<td>시뮬레이션을 맞추려고 래더를 고침</td>
+<td>렁 주석과 원문 불일치</td>
+<td>"래더 고치지 말 것" 규칙, 발견 사항 기록</td>
+</tr>
+<tr>
+<td>값을 눈대중으로 정함</td>
+<td>태그 없는 숫자</td>
+<td>배치표 태그 규칙</td>
+</tr>
+<tr>
+<td>주소를 손으로 두 군데 적음</td>
+<td><code>regmap verify</code> 실패</td>
+<td>맵 단일 원본, 생성 파일 수정 금지</td>
+</tr>
+<tr>
+<td><code>dispose</code> 누락 → 전환 후 WebGL 경고</td>
+<td><code>twin_check --switch 10</code></td>
+<td>완료 조건에 전환 반복</td>
+</tr>
+<tr>
+<td>헤드리스 캡처가 느린 것을 성능 문제로 오인</td>
+<td>보고서의 fps 1 미만</td>
+<td>"헤드리스는 기능 확인용" 명시, 성능은 실제 PC 에서</td>
+</tr>
+<tr>
+<td>확인 안 하고 "완료" 보고</td>
+<td>스크린샷·점검 결과 없음</td>
+<td>단계마다 보고 양식 요구</td>
+</tr>
+<tr>
+<td>브리프·자료에 없는 기능을 덧붙임</td>
+<td>리뷰</td>
+<td>"자료에 없는 것은 제안만" 지시</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="자동-점검을-ci-에-넣기">자동 점검을 CI 에 넣기</h2>
+<p>세 도구 모두 실패하면 종료 코드 1 을 돌려주므로 CI 에 넣을 수 있습니다.</p>
+<pre><code class="language-bash"># 설비 트윈 앱
+npm run sim:check
+# 레지스터 맵 무결성
+python tools/twin-interface/regmap.py check register_map.json
+# FieldMon + sim 모드 트윈 서버를 띄운 뒤 — 맵 ↔ 트윈 서버 ↔ FieldMon 대조
+python tools/twin-interface/regmap.py verify register_map.json --url http://localhost:8710 --modbus localhost:5020
+# Digital Twin 화면
+python frontend/scripts/twin_check.py &lt;id&gt; --url http://localhost:4173 --offline --browser chromium
+</code></pre>
+<div class="admonition note">
+<p class="admonition-title">GPU 없는 환경</p>
+<p>CI 서버에는 GPU 가 없어 소프트웨어 렌더링(SwiftShader)으로 그립니다. 기능 확인에는 충분하지만 1fps 미만으로 느립니다.
+<code>--browser chromium</code> 을 쓰려면 <code>playwright install chromium</code> 이 필요합니다.</p>
+</div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-deploy.html"><small>이전</small>24. 배포·실설비 전환</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#무엇을-맡기고-무엇을-지킬까">무엇을 맡기고 무엇을 지킬까</a></li><li><a href="#준비-공통">준비 (공통)</a></li><li><a href="#플레이북-a-기본-트윈">플레이북 A — 기본 트윈</a><ul><li><a href="#트윈-브리프">트윈 브리프</a></li><li><a href="#지시문">지시문</a></li></ul></li><li><a href="#플레이북-b-cad-파츠리스트로-설비-트윈">플레이북 B — CAD · 파츠리스트로 설비 트윈</a><ul><li><a href="#자료-꾸러미">자료 꾸러미</a></li><li><a href="#프로젝트-규칙-파일">프로젝트 규칙 파일</a></li><li><a href="#단계별-지시문">단계별 지시문</a></li><li><a href="#자료-읽는-요령-에이전트에게-알려-줄-것">자료 읽는 요령 (에이전트에게 알려 줄 것)</a></li></ul></li><li><a href="#에이전트-규칙-요약">에이전트 규칙 요약</a></li><li><a href="#사람의-검토">사람의 검토</a></li><li><a href="#흔한-실패와-대처">흔한 실패와 대처</a></li><li><a href="#자동-점검을-ci-에-넣기">자동 점검을 CI 에 넣기</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

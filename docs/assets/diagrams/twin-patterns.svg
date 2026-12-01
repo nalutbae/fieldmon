@@ -1,0 +1,60 @@
+<svg viewBox="0 0 900 450" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="디지털 트윈의 두 가지 패턴: 패턴 A 는 fieldmon 백엔드의 텔레메트리 스냅샷으로 트윈 모듈을 움직이고, 패턴 B 는 별도 트윈 서버(시뮬레이션 또는 실제 PLC 섀도)의 스냅샷으로 움직인다. 두 서버는 같은 레지스터 맵을 쓴다">
+  <defs>
+    <marker id="tp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tp-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="110" y="34" text-anchor="middle" class="d-title">현장</text>
+  <text x="420" y="34" text-anchor="middle" class="d-title">서버</text>
+  <text x="742" y="34" text-anchor="middle" class="d-title">브라우저 · Digital Twin 탭</text>
+
+  <rect x="20" y="150" width="180" height="120" rx="10" class="d-box"/>
+  <text x="110" y="190" text-anchor="middle" class="d-text">PLC · 계측 기기</text>
+  <text x="110" y="214" text-anchor="middle" class="d-muted">Modbus RTU / TCP</text>
+  <text x="110" y="246" text-anchor="middle" class="d-muted">(설비 전: 트윈 서버가</text>
+  <text x="110" y="262" text-anchor="middle" class="d-muted">PLC 를 흉내)</text>
+
+  <rect x="300" y="56" width="240" height="104" rx="10" class="d-box"/>
+  <text x="420" y="88" text-anchor="middle" class="d-text">fieldmon 백엔드</text>
+  <text x="420" y="112" text-anchor="middle" class="d-muted">폴링 · 해석 · 태그 · 알람 · 이력</text>
+  <text x="420" y="138" text-anchor="middle" class="d-mono">/api · /ws/telemetry</text>
+
+  <rect x="320" y="194" width="200" height="58" rx="10" class="d-accent"/>
+  <text x="420" y="219" text-anchor="middle" class="d-text">레지스터 맵 (JSON)</text>
+  <text x="420" y="240" text-anchor="middle" class="d-muted">하나의 약속 — 모두가 같은 표</text>
+
+  <rect x="300" y="290" width="240" height="116" rx="10" class="d-box"/>
+  <text x="420" y="320" text-anchor="middle" class="d-text">트윈 서버 (패턴 B 만)</text>
+  <text x="420" y="344" text-anchor="middle" class="d-muted">sim: 소프트 PLC + 설비 모델</text>
+  <text x="420" y="364" text-anchor="middle" class="d-muted">plc: 실제 PLC 를 읽는 섀도</text>
+  <text x="420" y="390" text-anchor="middle" class="d-mono">/sim/ws · 20Hz 스냅샷</text>
+
+  <rect x="600" y="50" width="285" height="380" rx="14" class="d-line" style="stroke-dasharray:5 5"/>
+  <rect x="620" y="70" width="245" height="72" rx="10" class="d-accent"/>
+  <text x="742" y="98" text-anchor="middle" class="d-text">TwinContext (ctx)</text>
+  <text x="742" y="122" text-anchor="middle" class="d-mono">sample · onData · selectDevice</text>
+  <rect x="620" y="172" width="245" height="84" rx="10" class="d-box"/>
+  <text x="742" y="202" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 A</text>
+  <text x="742" y="226" text-anchor="middle" class="d-muted">bind() 바인딩표 → three.js</text>
+  <text x="742" y="245" text-anchor="middle" class="d-mono">예: factory-line</text>
+  <rect x="620" y="296" width="245" height="110" rx="10" class="d-box"/>
+  <text x="742" y="326" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 B</text>
+  <text x="742" y="350" text-anchor="middle" class="d-muted">서버 스냅샷 보간 → three.js</text>
+  <text x="742" y="370" text-anchor="middle" class="d-muted">+ ctx 로 SCADA 값·선택 공유</text>
+  <text x="742" y="394" text-anchor="middle" class="d-mono">예: LINK 분류기</text>
+
+  <path d="M200 180 L300 112" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="222" y="132" class="d-mono">폴링</text>
+  <path d="M300 136 L200 204" class="d-line" style="stroke-dasharray:4 4" marker-end="url(#tp-ah)"/>
+  <text x="230" y="214" class="d-mono">명령 (선택)</text>
+  <path d="M200 250 L300 330" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="110" y="298" text-anchor="middle" class="d-mono">plc 모드 · 100ms 폴링</text>
+  <path d="M420 160 L420 194" class="d-line" style="stroke-dasharray:3 4"/>
+  <path d="M420 252 L420 290" class="d-line" style="stroke-dasharray:3 4"/>
+
+  <path d="M540 104 L618 104" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="94" text-anchor="middle" class="d-mono">WS 300ms</text>
+  <path d="M742 142 L742 170" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <path d="M540 350 L618 350" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="340" text-anchor="middle" class="d-mono">WS 20Hz</text>
+  <path d="M865 112 L878 112 L878 352 L867 352" class="d-line" marker-end="url(#tp-ah)"/>
+</svg>

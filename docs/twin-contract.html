@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>18. 트윈 모듈 규격 — FieldMon 사용설명서</title>
+<meta name="description" content="TwinRegistration · TwinModule · TwinContext · TwinHandle — 등록, 수명 주기, 데이터·선택·머리·명령 API, 테스트 훅">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html" class="active" aria-current="page">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="18-트윈-모듈-규격-twin-module-contract-v1">18. 트윈 모듈 규격 (Twin Module Contract v1)</h1>
+<p>FieldMon 과 트윈 모듈 사이의 약속입니다. 정의는 <code>frontend/src/twins/types.ts</code> 에 있고, 이 장은 그 설명서입니다.
+모듈은 이 규격만 지키면 React · 스토어 · 백엔드 구조를 몰라도 됩니다.</p>
+<figure class="diagram">
+<svg viewBox="0 0 900 290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="트윈 모듈 수명 주기: 등록부에 등록, 탭을 열면 지연 로드, mount(ctx), 실행 중 데이터·프레임·선택 처리, 탭을 떠나면 dispose">
+  <defs>
+    <marker id="tl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tl-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <rect x="10" y="40" width="150" height="80" rx="10" class="d-box"/>
+  <text x="85" y="72" text-anchor="middle" class="d-text">등록</text>
+  <text x="85" y="96" text-anchor="middle" class="d-mono">registry.ts</text>
+  <rect x="190" y="40" width="160" height="80" rx="10" class="d-box"/>
+  <text x="270" y="72" text-anchor="middle" class="d-text">탭 열기 → 로드</text>
+  <text x="270" y="96" text-anchor="middle" class="d-mono">load() 동적 import</text>
+  <rect x="380" y="40" width="150" height="80" rx="10" class="d-accent"/>
+  <text x="455" y="72" text-anchor="middle" class="d-text">마운트</text>
+  <text x="455" y="96" text-anchor="middle" class="d-mono">mount(ctx)</text>
+  <rect x="560" y="28" width="190" height="104" rx="10" class="d-box"/>
+  <text x="655" y="58" text-anchor="middle" class="d-text">실행</text>
+  <text x="655" y="82" text-anchor="middle" class="d-mono">ctx.onData → 상태·라벨</text>
+  <text x="655" y="102" text-anchor="middle" class="d-mono">onFrame → bind.update</text>
+  <text x="655" y="122" text-anchor="middle" class="d-mono">ctx.sample([국번, 이름])</text>
+  <rect x="780" y="40" width="110" height="80" rx="10" class="d-box"/>
+  <text x="835" y="72" text-anchor="middle" class="d-text">해제</text>
+  <text x="835" y="96" text-anchor="middle" class="d-mono">dispose()</text>
+  <path d="M160 80 L188 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <path d="M350 80 L378 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <path d="M530 80 L558 80" class="d-flow" marker-end="url(#tl-ahc)"/>
+  <path d="M750 80 L778 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <text x="835" y="146" text-anchor="middle" class="d-muted">탭·보기 전환 시</text>
+  <rect x="430" y="196" width="200" height="70" rx="10" class="d-box"/>
+  <text x="530" y="226" text-anchor="middle" class="d-text">fieldmon 선택 상태</text>
+  <text x="530" y="248" text-anchor="middle" class="d-muted">라이브 모니터 · 기기 매퍼와 공유</text>
+  <path d="M600 134 L560 194" class="d-flow" marker-end="url(#tl-ahc)"/>
+  <text x="612" y="162" class="d-mono">3D 클릭 →</text>
+  <text x="612" y="178" class="d-mono">ctx.selectDevice(id)</text>
+  <path d="M500 194 L560 136" class="d-line" style="stroke-dasharray:4 4" marker-end="url(#tl-ah)"/>
+  <text x="248" y="170" class="d-mono">외부 선택 → focusDevice(id)</text>
+  <rect x="680" y="196" width="210" height="70" rx="10" class="d-box"/>
+  <text x="785" y="226" text-anchor="middle" class="d-text">트윈 머리</text>
+  <text x="785" y="248" text-anchor="middle" class="d-mono">setChips · setActions</text>
+  <path d="M750 112 L800 194" class="d-line" marker-end="url(#tl-ah)"/>
+</svg>
+</figure>
+
+<h2 id="등록-twinregistration">등록 (TwinRegistration)</h2>
+<p><code>registry.ts</code> 의 <code>TWIN_REGISTRY</code> 배열에 항목을 추가합니다.</p>
+<pre><code class="language-ts">{
+  id: 'my-plant',                   // 모듈 id 와 같게 (영문 소문자·숫자·하이픈)
+  title: '우리 공장',                // 보기 막대 버튼 이름
+  description: '1공장 조립 라인',     // 버튼 툴팁·트윈 머리 부제
+  datasets: ['my-plant'],           // 이 트윈을 쓸 데이터셋 프로파일 id
+  load: () =&gt; import('./my-plant'), // 반드시 동적 import
+}
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>필수</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>●</td>
+<td>모듈 id. 주소 <code>?twin=&lt;id&gt;</code>, 테스트 id <code>twin-view-&lt;id&gt;</code> 에 쓰입니다</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>●</td>
+<td>보기 막대 버튼 이름</td>
+</tr>
+<tr>
+<td><code>load</code></td>
+<td>●</td>
+<td><code>() =&gt; import('./폴더')</code>. 정적 import 를 쓰면 three.js 와 모델이 첫 화면 번들에 섞입니다</td>
+</tr>
+<tr>
+<td><code>datasets</code></td>
+<td></td>
+<td>맞는 데이터셋 id 목록 (<code>GET /api/datasets</code> 의 <code>current</code>)</td>
+</tr>
+<tr>
+<td><code>matchDevices</code></td>
+<td></td>
+<td><code>(devices) =&gt; boolean</code> — 데이터셋 id 가 없을 때(직접 만든 DB) 기기 구성으로 판단</td>
+</tr>
+<tr>
+<td><code>example</code></td>
+<td></td>
+<td><code>true</code> 면 자동으로 열리지 않고 보기 막대에만 나옵니다</td>
+</tr>
+<tr>
+<td><code>priority</code></td>
+<td></td>
+<td>여러 모듈이 맞을 때 기본으로 열 순서 (큰 값 우선)</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td></td>
+<td>설명</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="어느-보기가-열리나">어느 보기가 열리나</h3>
+<ol>
+<li>주소에 <code>?twin=&lt;id&gt;</code> 가 있으면 그 모듈 (데이터셋과 무관 — 데모·자동 시험용)</li>
+<li>사용자가 이 데이터셋에서 마지막으로 고른 보기 (브라우저에 저장)</li>
+<li>현재 데이터셋에 맞는 모듈 중 <code>example</code> 이 아닌 것 (<code>priority</code> 순)</li>
+<li>없으면 기본 <strong>기기 배치 뷰</strong></li>
+</ol>
+<p>맞는 모듈이 하나라도 있으면 탭 위에 <strong>보기</strong> 막대가 나오고, 사용자는 언제든 기기 배치 뷰로 돌아갈 수 있습니다.</p>
+<h2 id="모듈-twinmodule">모듈 (TwinModule)</h2>
+<p>모듈 폴더의 <code>index.ts</code> 는 <code>TwinModule</code> 을 <strong>기본 내보내기</strong>로 둡니다.</p>
+<pre><code class="language-ts">const twin: TwinModule = {
+  id: 'my-plant',
+  title: '우리 공장',
+  version: '1.0.0',        // 모듈 자체 버전 (semver)
+  kind: 'telemetry',       // 'telemetry' = 패턴 A, 'server' = 패턴 B
+  contract: 1,             // 따르는 규격 버전
+  async mount(ctx) {
+    // ctx.host 안에 그리고, 정리 방법을 돌려준다
+    return { dispose() {} }
+  },
+}
+export default twin
+</code></pre>
+<p><code>mount</code> 는 비동기여도 됩니다 (모델 내려받기 등). 그동안 트윈 영역에는 "트윈 불러오는 중…" 이 보이고,
+예외를 던지면 오류 패널(메시지 · <strong>다시 시도</strong> · <strong>기기 배치 뷰로</strong>)이 나옵니다.</p>
+<div class="admonition warning">
+<p class="admonition-title">mount 가 실패해도 정리되게</p>
+<p><code>mount</code> 안에서 무대를 만든 뒤 모델 로드가 실패하면, 던지기 전에 만든 것을 정리하세요.
+(<code>try { ... } catch (e) { stage.dispose(); throw e }</code>) 프레임워크는 실패한 모듈의 <code>ctx</code> 와 트윈 영역 DOM 은 지우지만, 모듈이 만든 WebGL 자원은 알 수 없습니다.</p>
+</div>
+<h2 id="컨텍스트-twincontext">컨텍스트 (TwinContext)</h2>
+<p><code>mount(ctx)</code> 로 받는 창구입니다.</p>
+<h3 id="데이터">데이터</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>반환</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ctx.data()</code></td>
+<td><code>TwinData</code></td>
+<td>지금 데이터. 같은 스냅샷이면 같은 객체를 돌려주므로 프레임마다 불러도 됩니다</td>
+</tr>
+<tr>
+<td><code>ctx.onData(fn)</code></td>
+<td>해제 함수</td>
+<td>스냅샷이 올 때마다(기본 300ms) <code>fn(data)</code>. 라벨·상태색처럼 <strong>값이 바뀔 때만</strong> 할 일에 씁니다</td>
+</tr>
+<tr>
+<td><code>ctx.sample([국번, '이름'])</code></td>
+<td><code>PointSample</code></td>
+<td>포인트 하나의 현재값. 바인딩·애니메이션의 기본 입력</td>
+</tr>
+<tr>
+<td><code>ctx.device(국번)</code></td>
+<td><code>Device \| undefined</code></td>
+<td>기기 (이름·좌표·온라인·알람 수·값 목록)</td>
+</tr>
+<tr>
+<td><code>ctx.tag('태그 이름')</code></td>
+<td><code>TagLive \| undefined</code></td>
+<td>태그 현재값·품질·알람 (<a href="tags.html">7장</a>)</td>
+</tr>
+<tr>
+<td><code>ctx.validate(refs)</code></td>
+<td><code>string[]</code></td>
+<td>포인트 참조 목록 중 데이터셋에 없는 것. 빈 배열이면 정상</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>TwinData</code></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ts</code></td>
+<td>서버가 스냅샷을 만든 시각 (epoch 초)</td>
+</tr>
+<tr>
+<td><code>receivedAt</code></td>
+<td>브라우저가 받은 시각 (<code>Date.now()</code> ms)</td>
+</tr>
+<tr>
+<td><code>devices</code></td>
+<td>기기 목록 — <code>slave_address</code> · <code>name</code> · <code>pos_x/y/z</code> · <code>online</code> · <code>alarms</code> · <code>values[]</code></td>
+</tr>
+<tr>
+<td><code>relations</code></td>
+<td>지금 조건이 성립한 관계 (<a href="relations.html">6장</a>) — <code>source_device_id</code> · <code>target_device_id</code> · <code>color</code></td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>태그 현재값</td>
+</tr>
+<tr>
+<td><code>driver</code></td>
+<td>I/O 드라이버 상태 (프로토콜 · 연결 · 폴링 주기)</td>
+</tr>
+<tr>
+<td><code>simulator</code></td>
+<td>내장 시뮬레이터 가동 여부</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>PointSample</code></p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>value</code></td>
+<td>표시 단위 값(스케일 적용). 기기·포인트가 없거나 아직 값이 없으면 <code>null</code></td>
+</tr>
+<tr>
+<td><code>unit</code> · <code>alarm</code></td>
+<td>단위, 알람 상태 (<code>'high'</code> · <code>'low'</code> · <code>null</code>)</td>
+</tr>
+<tr>
+<td><code>found</code></td>
+<td>기기와 포인트 이름이 데이터셋에 있는가</td>
+</tr>
+<tr>
+<td><code>online</code></td>
+<td>기기 온라인 (최근 8초 안에 수신)</td>
+</tr>
+<tr>
+<td><code>stale</code></td>
+<td><strong>값을 믿을 수 없음</strong> — 기기 오프라인 또는 스냅샷이 3초 넘게 끊김. 트윈은 멈춤·회색으로 보여야 합니다</td>
+</tr>
+<tr>
+<td><code>deviceId</code></td>
+<td>기기 DB id (선택 연결용, 바인딩 키로 쓰지 말 것)</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="선택">선택</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ctx.selectedDeviceId()</code></td>
+<td>현재 선택 기기 id (없으면 <code>null</code>)</td>
+</tr>
+<tr>
+<td><code>ctx.selectDevice(id)</code></td>
+<td>3D 에서 기기를 눌렀을 때. 같은 id 를 다시 주면 해제, <code>null</code> 이면 해제</td>
+</tr>
+</tbody>
+</table></div>
+<p>선택은 라이브 모니터·기기 매퍼와 공유됩니다. 선택이 바뀌면(트윈 안의 클릭 포함) 프레임워크가 <code>handle.focusDevice(id)</code> 를 부릅니다.
+그래서 모듈의 강조·카메라 이동 코드는 <code>focusDevice</code> 한 곳에만 두면 됩니다.</p>
+<h3 id="트윈-머리-칩버튼점검">트윈 머리 (칩·버튼·점검)</h3>
+<p>트윈 머리에는 표준 칩 <strong>온라인 · 알람 · 데이터</strong> 가 항상 있고, 모듈이 칩과 버튼을 더할 수 있습니다.</p>
+<pre><code class="language-ts">ctx.setChips([
+  { id: 'server', label: '트윈 서버', value: '연결', tone: 'green' },
+  { id: 'mode', label: '데이터', value: '실제 PLC', tone: 'violet', title: 'plc-01:502 · 100ms' },
+])
+ctx.setActions([
+  { id: 'labels', label: '라벨 끄기', run: () =&gt; toggleLabels() },
+  { id: 'stop', label: '정지', tone: 'danger', confirm: '라인을 정지할까요?', run: () =&gt; ctx.write(2, 900, 2) },
+])
+ctx.reportIssues('layout', ['노드 &quot;pump.rotor&quot; 없음'])   // 빨간 &quot;점검&quot; 칩 (빈 배열이면 지움)
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>setChips(chips)</code></td>
+<td>칩 전체를 바꿉니다. 상태가 바뀔 때만 부르세요 (스냅샷마다 같은 값을 다시 넣지 않기)</td>
+</tr>
+<tr>
+<td><code>setActions(actions)</code></td>
+<td>버튼 전체를 바꿉니다. <code>run</code> 이 Promise 면 끝날 때까지 버튼이 잠기고, 실패하면 오류 토스트가 뜹니다</td>
+</tr>
+<tr>
+<td><code>reportIssues(source, issues)</code></td>
+<td>설정 문제 보고 — 머리에 빨간 <strong>점검</strong> 칩. <code>bind()</code> 는 노드·포인트 오타를 <code>'bindings'</code> 로 자동 보고합니다</td>
+</tr>
+<tr>
+<td><code>toast(message, tone)</code></td>
+<td>알림 (<code>'success'</code> · <code>'error'</code> · <code>'info'</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>칩 색(<code>tone</code>): <code>cyan</code> 정보 · <code>green</code> 정상/연결 · <code>amber</code> 주의 · <code>red</code> 이상 · <code>violet</code> 모드·출처 · <code>slate</code> 비활성.</p>
+<h3 id="명령-쓰기">명령 (쓰기)</h3>
+<p><code>ctx.write(slave, address, value | values)</code> 는 백엔드의 <code>POST /api/io/write</code> 로 Modbus 레지스터를 씁니다 (FC06, 여러 값이면 FC16).</p>
+<div class="admonition danger">
+<p class="admonition-title">명령 규칙</p>
+<ul>
+<li>설비를 움직이는 명령은 <code>setActions</code> 의 <code>confirm</code> 으로 <strong>반드시 확인</strong>을 받습니다.</li>
+<li>인터록(비상정지·수동 모드·문 열림 등)은 <strong>PLC 가 최종 판단</strong>합니다. 트윈 버튼은 요청일 뿐입니다.</li>
+<li>명령 레지스터는 PLC 가 처리 후 0 으로 되돌리는 "코드 쓰기" 방식을 권장합니다 (<a href="twin-server.html#명령-경로">22장</a>).</li>
+</ul>
+</div>
+<p>FieldMon 1.0 백엔드에는 쓰기 API 가 없어서 <code>ctx.write</code> 는 "쓰기 API 가 없습니다" 오류를 던집니다.
+쓰기가 필요한 프로젝트는 백엔드에 Modbus 쓰기를 추가해야 합니다 — <a href="twin-deploy.html#명령-쓰기-기능-추가">24장</a>.</p>
+<h3 id="기타">기타</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>설명</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ctx.host</code></td>
+<td>그릴 영역 (<code>div</code>). 크기는 바뀔 수 있습니다 — <code>createStage</code> 가 따라갑니다</td>
+</tr>
+<tr>
+<td><code>ctx.module</code></td>
+<td><code>{ id, title }</code></td>
+</tr>
+<tr>
+<td><code>ctx.signal</code></td>
+<td>모듈이 해제될 때 abort 되는 <code>AbortSignal</code>. <code>fetch(url, { signal })</code>, WebSocket 닫기에 연결하세요</td>
+</tr>
+<tr>
+<td><code>ctx.log(...)</code></td>
+<td><code>[twin:&lt;id&gt;]</code> 접두어가 붙는 콘솔 로그</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="핸들-twinhandle">핸들 (TwinHandle)</h2>
+<p><code>mount</code> 가 돌려주는 객체입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>메서드</th>
+<th>필수</th>
+<th>언제 불리나</th>
+<th>할 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dispose()</code></td>
+<td>●</td>
+<td>탭·보기 전환, 데이터셋 변경</td>
+<td>렌더 루프·리스너·타이머·WebGL 자원을 모두 정리</td>
+</tr>
+<tr>
+<td><code>focusDevice(id)</code></td>
+<td></td>
+<td>선택 기기가 바뀔 때 (<code>null</code> = 해제), 마운트 직후 이미 선택이 있으면 1회</td>
+<td>강조, 카메라 이동</td>
+</tr>
+<tr>
+<td><code>resetView()</code></td>
+<td></td>
+<td>머리의 <strong>시점</strong> 버튼</td>
+<td>시작 시점으로</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="수명-주기-규칙">수명 주기 규칙</h2>
+<ul>
+<li><strong>한 번에 하나.</strong> 같은 탭에 모듈은 하나만 마운트됩니다. 보기를 바꾸면 이전 모듈의 <code>dispose()</code> 가 먼저 불립니다.</li>
+<li><strong>다시 마운트될 수 있다.</strong> 탭을 오가면 <code>mount</code> 가 여러 번 불립니다. 모듈 최상위(파일 스코프)에 장면·상태를 두지 마세요. 내려받은 모델 캐시처럼 <strong>재사용해도 안전한 것만</strong> 파일 스코프에 둡니다 (<code>loadModel</code> 이 그렇게 합니다).</li>
+<li><strong>WebGL 컨텍스트는 유한하다.</strong> 브라우저는 컨텍스트를 16개 안팎만 허용합니다. <code>createStage().dispose()</code> 는 컨텍스트를 강제로 반납합니다.</li>
+<li><strong>ctx 밖을 건드리지 않는다.</strong> <code>document</code> 이벤트·전역 CSS·다른 탭의 DOM 은 금지입니다. 키보드 단축키가 필요하면 <code>ctx.host</code> 에 <code>tabIndex</code> 를 주고 거기서 받습니다.</li>
+</ul>
+<h2 id="버전-정책">버전 정책</h2>
+<ul>
+<li>지금 규격은 <code>TWIN_CONTRACT_VERSION = 1</code> 입니다. 모듈은 <code>contract: 1</code> 을 적습니다.</li>
+<li>필드·API <strong>추가</strong>는 같은 버전 안에서 합니다 (기존 모듈이 그대로 동작).</li>
+<li>이름 변경·삭제·의미 변경이 필요하면 버전을 2 로 올리고, 프레임워크는 한동안 두 버전을 함께 지원합니다.
+  버전이 다르면 콘솔에 <code>규격 버전 … ≠ 프레임워크 …</code> 경고가 나옵니다.</li>
+</ul>
+<h2 id="시험용-훅">시험용 훅</h2>
+<p>자동 시험(Playwright 등)과 AI 에이전트가 화면을 확인할 때 씁니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>훅</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>?twin=&lt;id&gt;</code></td>
+<td>데이터셋과 관계없이 그 모듈을 연다 (Digital Twin 탭으로 이동은 따로)</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-router]</code></td>
+<td>탭 진입점</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-view-&lt;id&gt;]</code> · <code>twin-view-generic</code></td>
+<td>보기 막대 버튼</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-host][data-twin=&lt;id&gt;][data-phase=ready]</code></td>
+<td>마운트 완료 (<code>loading</code> · <code>ready</code> · <code>error</code>)</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-module-host]</code></td>
+<td>모듈 영역 (<code>canvas</code> 가 이 안에)</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-issues]</code></td>
+<td>점검 칩 (있으면 설정 문제)</td>
+</tr>
+<tr>
+<td><code>[data-testid=twin-action-&lt;id&gt;]</code></td>
+<td>모듈 버튼</td>
+</tr>
+<tr>
+<td><code>.fm-twin-label</code></td>
+<td><code>stage.label()</code> 로 만든 라벨</td>
+</tr>
+<tr>
+<td><code>window.__fmTwin</code></td>
+<td>개발 모드(<code>npm run dev</code>)에서만 — <code>{ module, ctx, handle }</code></td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-process.html"><small>이전</small>17. 설비 트윈 제작 과정</a><a class="next" href="twin-binding.html"><small>다음</small>19. 바인딩·애니메이션</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#등록-twinregistration">등록 (TwinRegistration)</a><ul><li><a href="#어느-보기가-열리나">어느 보기가 열리나</a></li></ul></li><li><a href="#모듈-twinmodule">모듈 (TwinModule)</a></li><li><a href="#컨텍스트-twincontext">컨텍스트 (TwinContext)</a><ul><li><a href="#데이터">데이터</a></li><li><a href="#선택">선택</a></li><li><a href="#트윈-머리-칩버튼점검">트윈 머리 (칩·버튼·점검)</a></li><li><a href="#명령-쓰기">명령 (쓰기)</a></li><li><a href="#기타">기타</a></li></ul></li><li><a href="#핸들-twinhandle">핸들 (TwinHandle)</a></li><li><a href="#수명-주기-규칙">수명 주기 규칙</a></li><li><a href="#버전-정책">버전 정책</a></li><li><a href="#시험용-훅">시험용 훅</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<svg viewBox="0 0 900 392" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="레지스터 맵 JSON 하나에서 PLC 주소표, FieldMon 데이터셋, 트윈 서버의 Modbus 서버와 섀도 해석, 트윈 모듈의 장치 키 대응이 만들어지고, regmap verify 가 실제 PLC 값과 FieldMon 값을 대조한다">
+  <defs>
+    <marker id="ti-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="ti-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <rect x="330" y="140" width="240" height="96" rx="12" class="d-accent"/>
+  <text x="450" y="172" text-anchor="middle" class="d-title">레지스터 맵 JSON</text>
+  <text x="450" y="196" text-anchor="middle" class="d-muted">국번 · 블록 · 포인트(r·bit·type·scale)</text>
+  <text x="450" y="218" text-anchor="middle" class="d-mono">regmap check</text>
+
+  <rect x="20" y="30" width="250" height="70" rx="10" class="d-box"/>
+  <text x="145" y="58" text-anchor="middle" class="d-text">PLC 주소표 (Markdown)</text>
+  <text x="145" y="82" text-anchor="middle" class="d-mono">regmap doc → PLC 프로그램</text>
+  <rect x="20" y="276" width="250" height="70" rx="10" class="d-box"/>
+  <text x="145" y="304" text-anchor="middle" class="d-text">FieldMon 데이터셋 · 등록</text>
+  <text x="145" y="328" text-anchor="middle" class="d-mono">regmap dataset / apply</text>
+  <rect x="630" y="30" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="58" text-anchor="middle" class="d-text">트윈 서버 sim: Modbus 서버</text>
+  <text x="755" y="82" text-anchor="middle" class="d-mono">src → 값 표 (빠지면 시작 거부)</text>
+  <rect x="630" y="150" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="178" text-anchor="middle" class="d-text">트윈 서버 plc: 섀도 해석</text>
+  <text x="755" y="202" text-anchor="middle" class="d-mono">type · scale · bit 로 해석</text>
+  <rect x="630" y="276" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="304" text-anchor="middle" class="d-text">트윈 모듈: 장치 키 ↔ 국번</text>
+  <text x="755" y="328" text-anchor="middle" class="d-mono">ctx.sample · selectDevice</text>
+
+  <path d="M330 160 L272 80" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M330 216 L272 300" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 160 L628 80" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 188 L628 186" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 216 L628 300" class="d-flow" marker-end="url(#ti-ahc)"/>
+
+  <path d="M145 346 L145 380 L755 380 L755 348" class="d-line" style="stroke-dasharray:5 4"/>
+  <text x="450" y="370" text-anchor="middle" class="d-muted">regmap verify — PLC 를 직접 읽은 값 = FieldMon 이 보여 주는 값?</text>
+</svg>

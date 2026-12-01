@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>23. FieldMon 통신 인터페이스 맞추기 — FieldMon 사용설명서</title>
+<meta name="description" content="레지스터 맵 JSON 하나로 FieldMon 데이터셋 · 트윈 서버 · PLC 프로그램 · 트윈 화면의 통신 인터페이스를 맞추고, 실제 값으로 검증하는 방법">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html" class="active" aria-current="page">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="23-fieldmon-통신-인터페이스-맞추기">23. FieldMon 통신 인터페이스 맞추기</h1>
+<p>설비 트윈과 FieldMon 이 "같은 설비" 를 보려면, <strong>같은 주소를 같은 방법으로 해석</strong>해야 합니다.
+PLC 프로그래머가 <code>D03020.0</code> 에 넣은 비트를 FieldMon 은 국번 2 의 '투입 센서' 로 읽고, 트윈 서버도 같은 비트로 센서를 켜고, 트윈 화면은 그 센서를 눌렀을 때 같은 값을 보여 줘야 합니다
+(아래 예제 맵 기준).
+이 장은 그것을 <strong>레지스터 맵 JSON 하나</strong>로 맞추고 도구로 검증하는 방법입니다. 도구는 <code>tools/twin-interface/regmap.py</code> 입니다.</p>
+<h2 id="인터페이스의-세-층">인터페이스의 세 층</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>층</th>
+<th>무엇이 맞아야 하나</th>
+<th>원본</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>데이터</td>
+<td>기기(국번) · 블록 시작 주소 · 포인트 이름 · 레지스터 오프셋 · 비트 · 형식(부호) · 배율 · 단위 · 알람 범위</td>
+<td><strong>레지스터 맵 JSON</strong></td>
+</tr>
+<tr>
+<td>전송</td>
+<td>Modbus TCP · 기능 코드(FC03 읽기 / FC06·FC16 쓰기) · 바이트 순서 · Unit ID · 폴링 주기 · 한 번에 읽는 개수(≤125)</td>
+<td>맵의 <code>transport</code> + FieldMon 통신 설정</td>
+</tr>
+<tr>
+<td>화면</td>
+<td>3D 장치 키 ↔ FieldMon 국번 · 선택 공유 · 정보 카드의 SCADA 값 · 명령 버튼</td>
+<td>장치 대장의 <code>fieldmon.slave</code> (20장)</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="diagram">
+<svg viewBox="0 0 900 392" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="레지스터 맵 JSON 하나에서 PLC 주소표, FieldMon 데이터셋, 트윈 서버의 Modbus 서버와 섀도 해석, 트윈 모듈의 장치 키 대응이 만들어지고, regmap verify 가 실제 PLC 값과 FieldMon 값을 대조한다">
+  <defs>
+    <marker id="ti-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="ti-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <rect x="330" y="140" width="240" height="96" rx="12" class="d-accent"/>
+  <text x="450" y="172" text-anchor="middle" class="d-title">레지스터 맵 JSON</text>
+  <text x="450" y="196" text-anchor="middle" class="d-muted">국번 · 블록 · 포인트(r·bit·type·scale)</text>
+  <text x="450" y="218" text-anchor="middle" class="d-mono">regmap check</text>
+  <rect x="20" y="30" width="250" height="70" rx="10" class="d-box"/>
+  <text x="145" y="58" text-anchor="middle" class="d-text">PLC 주소표 (Markdown)</text>
+  <text x="145" y="82" text-anchor="middle" class="d-mono">regmap doc → PLC 프로그램</text>
+  <rect x="20" y="276" width="250" height="70" rx="10" class="d-box"/>
+  <text x="145" y="304" text-anchor="middle" class="d-text">FieldMon 데이터셋 · 등록</text>
+  <text x="145" y="328" text-anchor="middle" class="d-mono">regmap dataset / apply</text>
+  <rect x="630" y="30" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="58" text-anchor="middle" class="d-text">트윈 서버 sim: Modbus 서버</text>
+  <text x="755" y="82" text-anchor="middle" class="d-mono">src → 값 표 (빠지면 시작 거부)</text>
+  <rect x="630" y="150" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="178" text-anchor="middle" class="d-text">트윈 서버 plc: 섀도 해석</text>
+  <text x="755" y="202" text-anchor="middle" class="d-mono">type · scale · bit 로 해석</text>
+  <rect x="630" y="276" width="250" height="70" rx="10" class="d-box"/>
+  <text x="755" y="304" text-anchor="middle" class="d-text">트윈 모듈: 장치 키 ↔ 국번</text>
+  <text x="755" y="328" text-anchor="middle" class="d-mono">ctx.sample · selectDevice</text>
+  <path d="M330 160 L272 80" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M330 216 L272 300" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 160 L628 80" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 188 L628 186" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M570 216 L628 300" class="d-flow" marker-end="url(#ti-ahc)"/>
+  <path d="M145 346 L145 380 L755 380 L755 348" class="d-line" style="stroke-dasharray:5 4"/>
+  <text x="450" y="370" text-anchor="middle" class="d-muted">regmap verify — PLC 를 직접 읽은 값 = FieldMon 이 보여 주는 값?</text>
+</svg>
+</figure>
+
+<h2 id="레지스터-맵-형식">레지스터 맵 형식</h2>
+<p><code>tools/twin-interface/regmap.example.json</code> 이 형식 예입니다 (기기 5 · 포인트 26).</p>
+<pre><code class="language-json">{
+  &quot;title&quot;: &quot;예제 라인 레지스터 맵&quot;, &quot;version&quot;: &quot;0.1&quot;,
+  &quot;plc_base&quot;: &quot;D03000&quot;, &quot;block_size&quot;: 20,
+  &quot;transport&quot;: { &quot;protocol&quot;: &quot;Modbus TCP&quot;, &quot;port&quot;: 502, &quot;byte_order&quot;: &quot;ABCD (워드 빅 엔디언)&quot; },
+  &quot;command&quot;: { &quot;addr&quot;: 900, &quot;plc&quot;: &quot;D03900&quot;, &quot;slave&quot;: 1, &quot;codes&quot;: { &quot;1&quot;: &quot;시작&quot;, &quot;2&quot;: &quot;정지&quot;, &quot;3&quot;: &quot;알람 리셋&quot; } },
+  &quot;devices&quot;: [
+    { &quot;slave&quot;: 1, &quot;start&quot;: 0, &quot;name&quot;: &quot;메인 PLC&quot;, &quot;points&quot;: [
+        { &quot;r&quot;: 0, &quot;name&quot;: &quot;운전&quot;, &quot;src&quot;: &quot;plc.flags&quot;, &quot;bit&quot;: 0 },
+        { &quot;r&quot;: 0, &quot;name&quot;: &quot;비상정지&quot;, &quot;src&quot;: &quot;plc.flags&quot;, &quot;bit&quot;: 1, &quot;max&quot;: 0.5 },
+        { &quot;r&quot;: 1, &quot;name&quot;: &quot;알람코드&quot;, &quot;src&quot;: &quot;plc.alarm&quot;, &quot;max&quot;: 0 },
+        { &quot;r&quot;: 5, &quot;name&quot;: &quot;하트비트&quot;, &quot;src&quot;: &quot;plc.hb&quot; } ] },
+    { &quot;slave&quot;: 2, &quot;start&quot;: 20, &quot;name&quot;: &quot;입력 I/O&quot;, &quot;points&quot;: [
+        { &quot;r&quot;: 0, &quot;name&quot;: &quot;투입 센서&quot;, &quot;src&quot;: &quot;io.i0&quot;, &quot;bit&quot;: 0 },
+        { &quot;r&quot;: 0, &quot;name&quot;: &quot;CY1 전진&quot;, &quot;src&quot;: &quot;io.i0&quot;, &quot;bit&quot;: 2 } ] },
+    { &quot;slave&quot;: 4, &quot;start&quot;: 60, &quot;name&quot;: &quot;로봇1&quot;, &quot;vars&quot;: { &quot;n&quot;: 0 }, &quot;points&quot;: &quot;robot&quot; }
+  ],
+  &quot;templates&quot;: {
+    &quot;robot&quot;: [
+      { &quot;r&quot;: 2, &quot;name&quot;: &quot;팁 X&quot;, &quot;src&quot;: &quot;rob.{n}.x&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;unit&quot;: &quot;mm&quot; },
+      { &quot;r&quot;: 5, &quot;name&quot;: &quot;모터 온도&quot;, &quot;src&quot;: &quot;rob.{n}.temp10&quot;, &quot;type&quot;: &quot;i16&quot;, &quot;scale&quot;: 0.1, &quot;unit&quot;: &quot;℃&quot;, &quot;max&quot;: 70 } ]
+  }
+}
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>필드</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plc_base</code></td>
+<td>Modbus 주소 0 이 PLC 의 어느 디바이스인가 (주소표 문서용)</td>
+</tr>
+<tr>
+<td><code>block_size</code></td>
+<td>기기마다 할당하는 워드 수. 기기 k 의 <code>start = (k − 1) × block_size</code> 를 권장</td>
+</tr>
+<tr>
+<td><code>devices[].slave</code></td>
+<td>FieldMon 기기 국번 (= 장치 대장의 <code>fieldmon.slave</code>)</td>
+</tr>
+<tr>
+<td><code>points[].r</code></td>
+<td>블록 안 레지스터 오프셋 (0부터)</td>
+</tr>
+<tr>
+<td><code>bit</code></td>
+<td>비트 포인트 (0 = LSB, 0~15). 같은 <code>r</code> 에 여러 비트</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>u16</code>(기본) · <code>i16</code> (2의 보수 — 좌표·온도처럼 음수가 될 수 있는 값)</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>공학값 = 레지스터 × scale (예: 0.1 → PLC 는 값 × 10 을 정수로)</td>
+</tr>
+<tr>
+<td><code>min</code> · <code>max</code></td>
+<td>FieldMon 알람 범위 (<code>alarm_min</code> · <code>alarm_max</code>)</td>
+</tr>
+<tr>
+<td><code>src</code></td>
+<td>트윈 서버 안의 값 이름 — sim 모드에서 레지스터를 채우는 키 (22장)</td>
+</tr>
+<tr>
+<td><code>templates</code> · <code>vars</code></td>
+<td>같은 구성의 기기(로봇 4대 등)를 한 번만 적기. <code>{n}</code> 이 <code>vars.n</code> 으로 바뀐다</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>명령 레지스터 — 읽기 블록 밖의 한 워드에 코드를 쓴다</td>
+</tr>
+<tr>
+<td><code>tags</code> · <code>relations</code></td>
+<td>(선택) FieldMon 태그·관계</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="맵-설계-규칙">맵 설계 규칙</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>규칙</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>기기는 <strong>의미 단위</strong> — 메인 PLC · 입력 I/O · 출력 I/O · 로봇1 · 서보1 …</td>
+<td>FieldMon 화면·알람·트윈 장치와 1:1 로 이어진다</td>
+</tr>
+<tr>
+<td>블록 크기를 고정(예: 20워드)하고 빈 워드는 예약(0)</td>
+<td>나중에 포인트를 추가해도 주소가 밀리지 않는다</td>
+</tr>
+<tr>
+<td>I/O 는 <strong>이미지 워드</strong>로 (16비트 = 접점 16개)</td>
+<td>레지스터 수가 적고, PLC 는 P 워드를 MOV 한 번으로 채운다</td>
+</tr>
+<tr>
+<td><strong>하트비트</strong> 워드 (매 스캔·매 초 +1)</td>
+<td>멈추면 통신 정지로 판단 — FieldMon·트윈 모두</td>
+</tr>
+<tr>
+<td>실수는 정수로 (×10, ×100) + <code>scale</code></td>
+<td>16비트 정수가 가장 호환성이 좋다</td>
+</tr>
+<tr>
+<td>음수가 될 수 있으면 <code>i16</code></td>
+<td>좌표·온도·편차</td>
+</tr>
+<tr>
+<td>명령은 <strong>코드 하나</strong> (1 시작 · 2 정지 …), PLC 가 처리 후 0 으로</td>
+<td>비트 여러 개를 직접 쓰면 경합·잔류가 생긴다</td>
+</tr>
+<tr>
+<td>한 기기 블록 ≤ 125 워드</td>
+<td>Modbus FC03 한 번에 읽는 최대 개수</td>
+</tr>
+<tr>
+<td>주소가 겹치지 않게</td>
+<td>PLC 이더넷 모듈이 Unit ID 를 무시해도 된다 (FieldMon 은 국번을 Unit ID 로 보낸다)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="fieldmon-대응-규칙">FieldMon 대응 규칙</h2>
+<p>모든 도구(데이터셋 생성 · 등록 · 검증 · 트윈 서버)가 같은 규칙을 씁니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>맵</th>
+<th>FieldMon</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>slave</code></td>
+<td>기기 <code>slave_address</code></td>
+</tr>
+<tr>
+<td><code>start</code></td>
+<td>기기 <code>mb_start</code>, <code>mb_function = 3</code> (FC03 Holding Registers), <code>mb_count</code> = 자동</td>
+</tr>
+<tr>
+<td><code>r</code></td>
+<td>포인트 <code>byte_index = r × 2</code>, <code>byte_length = 2</code></td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>data_type</code> = <code>INT16</code> (<code>i16</code>) / <code>UINT16</code></td>
+</tr>
+<tr>
+<td><code>bit</code></td>
+<td><code>bit_index</code></td>
+</tr>
+<tr>
+<td><code>scale</code> · <code>unit</code> · <code>min</code> · <code>max</code></td>
+<td><code>scale</code> · <code>unit</code> · <code>alarm_min</code> · <code>alarm_max</code></td>
+</tr>
+<tr>
+<td><code>transport.byte_order</code></td>
+<td>포인트 <code>byte_order = ABCD</code></td>
+</tr>
+<tr>
+<td>통신 설정</td>
+<td>프로토콜 <code>modbus_tcp</code>, 호스트·포트 = PLC 이더넷 모듈 (또는 sim 모드 트윈 서버), 폴링 주기</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="도구">도구</h2>
+<pre><code class="language-bash">cd tools/twin-interface
+python regmap.py check   map.json                                   # ① 맵 점검
+python regmap.py doc     map.json -o ../../docs/REGMAP.md           # ② PLC 주소표
+python regmap.py dataset map.json --id my-line --name &quot;우리 라인&quot; -o ../../backend/app/datasets/my_line.py   # ③-a 데이터셋
+python regmap.py apply   map.json --url http://localhost:8710 --modbus 192.168.0.10:502                      # ③-b 즉시 등록
+python regmap.py verify  map.json --url http://localhost:8710 --modbus 192.168.0.10:502                      # ④ 검증
+</code></pre>
+<h3 id="①-check-맵-점검">① check — 맵 점검</h3>
+<p>국번 중복, 블록 겹침·넘침, 같은 레지스터의 원천 키 충돌, 비트 중복·범위, 워드와 비트 혼용, 명령 주소가 읽기 블록 안에 있는지, 태그가 없는 포인트를 가리키는지를 봅니다.</p>
+<pre><code>LINK 분류기 SCADA 레지스터 맵 v1.0 — 기기 16 · 포인트 178 · 읽기 영역 0~319 (D03000~D03319) · 명령 900
+통과
+</code></pre>
+<h3 id="②-doc-plc-주소표">② doc — PLC 주소표</h3>
+<p>PLC 담당자에게 주는 Markdown 표입니다 (Modbus 주소 · PLC 디바이스 · 이름 · 형식 · 배율 · 원천 키 · 비고, 명령 레지스터 처리 규칙).
+<strong>생성 문서이므로 직접 고치지 않습니다</strong> — 맵을 고치고 다시 만듭니다.</p>
+<h3 id="③-fieldmon-에-넣기-두-가지-방법">③ FieldMon 에 넣기 — 두 가지 방법</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>방법</th>
+<th>언제</th>
+<th>하는 일</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>dataset</strong> (영구)</td>
+<td>제품·현장 배포</td>
+<td>맵에서 데이터셋 모듈(<code>backend/app/datasets/&lt;id&gt;.py</code>)을 생성 → <code>datasets/__init__.py</code> 에 등록 → <strong>Settings → 데이터셋 프로파일</strong> 에서 전환 → <strong>통신 설정</strong>을 Modbus TCP 로</td>
+</tr>
+<tr>
+<td><strong>apply</strong> (즉시)</td>
+<td>개발·시운전</td>
+<td>실행 중인 FieldMon(빈 데이터셋)에 REST 로 기기·포인트를 등록하고 <code>--modbus</code> 면 통신 설정까지</td>
+</tr>
+</tbody>
+</table></div>
+<p>생성된 데이터셋은 FieldMon 의 데이터셋 검증기를 그대로 통과합니다 (LINK 맵: 기기 16 · 포인트 178).
+<code>apply</code> 는 같은 국번이 있으면 멈추고, <code>--replace</code> 를 주면 그 기기를 지우고 다시 등록합니다.</p>
+<h3 id="④-verify-구성과-실제-값-대조">④ verify — 구성과 실제 값 대조</h3>
+<p>두 단계로 봅니다.</p>
+<ol>
+<li><strong>구성</strong> — FieldMon 에 등록된 기기·포인트가 맵과 같은가 (<code>mb_start</code> · <code>byte_index</code> · <code>data_type</code> · <code>bit_index</code> · <code>byte_order</code> · <code>scale</code>, 맵에 없는 포인트)</li>
+<li><strong>값</strong> — PLC(또는 sim 모드 트윈 서버)를 <strong>직접 Modbus 로 읽어 맵대로 해석한 값</strong>과 <strong>FieldMon 이 해석해 보여 주는 값</strong>(WebSocket 스냅샷)을 3번 비교합니다.
+   값이 계속 변하는 포인트가 있으므로 한 번이라도 맞으면 일치, 계속 0 인 포인트는 판단 보류로 셉니다.</li>
+</ol>
+<pre><code>[구성] 기기 16 · 포인트 178 — 일치
+[값] 3회 대조 — 일치 178/178 · 계속 0 이라 판단 보류 75
+통과
+</code></pre>
+<p>일부러 틀린 맵(블록 시작 주소 1 차이, 배율 누락)으로 검증하면 이렇게 잡습니다.</p>
+<pre><code>[구성] 기기 16 · 포인트 178 — 불일치 2건
+   국번 5: fieldmon mb_start 80 fc 3 ≠ 맵 start 81 fc 3
+   국번 14 '온도 PV': scale fieldmon 0.1 ≠ 맵 1.0
+[값] 3회 대조 — 일치 170/178 · 계속 0 이라 판단 보류 72
+   불일치 국번 5 '로드셀 무게'   … (7건)
+   불일치 국번 14 '온도 PV'
+실패 10건
+</code></pre>
+<div class="admonition tip">
+<p class="admonition-title">언제 verify 를 돌리나</p>
+<p>맵을 바꿀 때마다, PLC 프로그램을 내려받을 때마다, 실제 PLC 로 전환한 첫날. CI 에서는 sim 모드 트윈 서버를 띄워 <code>verify</code> 를 돌리면
+"맵 ↔ 트윈 서버 ↔ FieldMon" 세 곳이 어긋나는 것을 커밋 단계에서 막을 수 있습니다. 실패하면 종료 코드 1 입니다.</p>
+</div>
+<h2 id="트윈-서버트윈-화면-쪽-맞추기">트윈 서버·트윈 화면 쪽 맞추기</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>위치</th>
+<th>맞출 것</th>
+<th>확인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>트윈 서버 sim 모드</td>
+<td>맵의 모든 <code>src</code> 에 값을 채우는 함수가 있다</td>
+<td>서버 시작 시 빠진 <code>src</code> 가 있으면 시작 거부</td>
+</tr>
+<tr>
+<td>트윈 서버 plc 모드</td>
+<td>맵의 <code>type</code>·<code>scale</code>·<code>bit</code> 로 해석</td>
+<td><code>regmap verify --modbus &lt;PLC&gt;</code> 와 섀도 불일치 목록</td>
+</tr>
+<tr>
+<td>트윈 모듈</td>
+<td>3D 장치 키 → 국번 표 (장치 대장 <code>fieldmon.slave</code>)</td>
+<td>3D 클릭 → Live Monitor 에서 같은 기기 선택 · 정보 카드 SCADA 값 = Live Monitor 값</td>
+</tr>
+<tr>
+<td>명령</td>
+<td>트윈 버튼 → <code>ctx.write(국번, command.addr, 코드)</code> → FieldMon <code>/api/io/write</code></td>
+<td>sim 모드에서 정지 → 트윈 서버 상태 변화, 실제 PLC 에서 명령 레지스터 0 복귀</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition note">
+<p class="admonition-title">FieldMon 1.0 과 쓰기</p>
+<p>FieldMon 1.0 은 읽기(폴링)만 합니다. 명령을 보내려면 백엔드에 Modbus 쓰기 API 를 추가해야 합니다 — <a href="twin-deploy.html#명령-쓰기-기능-추가">24장</a>.
+읽기만 하는 감시용 트윈은 이 장의 나머지 내용만으로 충분합니다.</p>
+</div>
+<h2 id="plc-쪽-할-일">PLC 쪽 할 일</h2>
+<p><code>regmap doc</code> 으로 만든 주소표와 함께 PLC 담당자에게 전달합니다.</p>
+<ol>
+<li>PLC 이더넷 모듈을 <strong>Modbus TCP 서버</strong>로 설정하고, 홀딩 레지스터 시작 디바이스를 <code>plc_base</code> 로 지정합니다 (설정이 다르면 맵의 <code>plc_base</code> 만 바꿔 문서를 다시 만든다).</li>
+<li>매 스캔 맵대로 블록을 채웁니다 — I/O 이미지는 P 워드 MOV, 실적·상태는 해당 D 영역 복사, 실수는 ×10 정수.</li>
+<li>하트비트를 증가시킵니다.</li>
+<li>명령 레지스터: 0 이 아니면 해당 루틴(HMI 버튼과 같은 처리) 실행 → 0 으로 되돌림. 비상정지·수동 모드 등 안전 조건은 PLC 가 판단합니다.</li>
+<li>동시 접속 수를 확인합니다 — FieldMon 과 트윈 서버(섀도)가 각각 연결합니다.</li>
+<li>단독 시험: 노트북의 Modbus 도구로 블록을 읽어 하트비트가 오르는지 → <code>regmap verify</code>.</li>
+</ol>
+<h2 id="변경-관리">변경 관리</h2>
+<ul>
+<li>맵에는 <code>version</code> 을 두고, 바꿀 때마다 올리고 바뀐 내용을 적습니다.</li>
+<li>맵을 바꾸면 <strong>생성물을 모두 다시 만듭니다</strong> — PLC 주소표, FieldMon 데이터셋, (트윈 서버는 같은 파일을 읽으므로 재빌드).</li>
+<li>포인트 이름을 바꾸면 FieldMon 의 태그·알람 규칙·트윈 바인딩이 끊깁니다. 이름은 약속이므로 바꿀 때는 공지하고, 트윈 머리의 <strong>점검</strong> 칩으로 확인합니다.</li>
+<li>주소를 옮기는 변경은 PLC 프로그램과 같은 날 반영합니다. 어긋난 동안에는 <code>verify</code> 가 실패합니다.</li>
+</ul>
+<h2 id="흔한-불일치">흔한 불일치</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>증상</th>
+<th>원인</th>
+<th>확인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>값이 256 배·엉뚱하게 큼</td>
+<td>바이트 순서 (ABCD ↔ DCBA/BADC)</td>
+<td>맵 <code>byte_order</code> 와 FieldMon 포인트 <code>byte_order</code></td>
+</tr>
+<tr>
+<td>모든 값이 이웃 레지스터 값</td>
+<td>주소 1 차이 — Modbus 도구의 4xxxx(1부터) 표기 혼동</td>
+<td>0부터 세는지 확인, <code>verify</code> 의 블록 시작 대조</td>
+</tr>
+<tr>
+<td>음수가 65,5xx 로 보임</td>
+<td>부호 (<code>u16</code> 로 읽음)</td>
+<td><code>type: i16</code></td>
+</tr>
+<tr>
+<td>10배·100배 차이</td>
+<td>배율 누락·중복</td>
+<td>PLC 의 ×10 과 맵 <code>scale</code></td>
+</tr>
+<tr>
+<td>비트가 엉뚱한 센서</td>
+<td>비트 번호 (0 = LSB, XG5000 <code>.A</code> = 10)</td>
+<td>주소표의 16진 비트 표기</td>
+</tr>
+<tr>
+<td>일부 기기만 응답 없음</td>
+<td>Unit ID 검사, 블록이 공개 범위 밖</td>
+<td>PLC 이더넷 모듈 설정, <code>check</code> 의 읽기 영역</td>
+</tr>
+<tr>
+<td>명령이 한 번만 먹힘</td>
+<td>PLC 가 0 으로 되돌리지 않음, 또는 SCADA 가 같은 코드를 반복</td>
+<td>명령 레지스터 처리 규칙</td>
+</tr>
+<tr>
+<td>트윈은 움직이는데 FieldMon 값은 정지</td>
+<td>트윈은 sim, FieldMon 은 다른 대상을 폴링</td>
+<td>머리 칩(데이터 출처) · 통신 설정 호스트</td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-server.html"><small>이전</small>22. 트윈 서버 (패턴 B)</a><a class="next" href="twin-deploy.html"><small>다음</small>24. 배포·실설비 전환</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#인터페이스의-세-층">인터페이스의 세 층</a></li><li><a href="#레지스터-맵-형식">레지스터 맵 형식</a></li><li><a href="#맵-설계-규칙">맵 설계 규칙</a></li><li><a href="#fieldmon-대응-규칙">FieldMon 대응 규칙</a></li><li><a href="#도구">도구</a><ul><li><a href="#①-check-맵-점검">① check — 맵 점검</a></li><li><a href="#②-doc-plc-주소표">② doc — PLC 주소표</a></li><li><a href="#③-fieldmon-에-넣기-두-가지-방법">③ FieldMon 에 넣기 — 두 가지 방법</a></li><li><a href="#④-verify-구성과-실제-값-대조">④ verify — 구성과 실제 값 대조</a></li></ul></li><li><a href="#트윈-서버트윈-화면-쪽-맞추기">트윈 서버·트윈 화면 쪽 맞추기</a></li><li><a href="#plc-쪽-할-일">PLC 쪽 할 일</a></li><li><a href="#변경-관리">변경 관리</a></li><li><a href="#흔한-불일치">흔한 불일치</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

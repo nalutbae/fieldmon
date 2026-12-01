@@ -22,6 +22,7 @@ description: FieldMon 산업용 필드버스 모니터링 프레임워크 사용
 <a class="card" href="03-quickstart.md"><strong>10분 따라하기</strong><span>시뮬레이터로 기기 추가부터 알람 규칙까지 한 바퀴 돌아봅니다.</span></a>
 <a class="card" href="11-field-connection.md"><strong>현장 장비 연결</strong><span>Modbus 주소를 포인트로 옮기는 법과 바이트 순서 찾는 법.</span></a>
 <a class="card" href="13-troubleshooting.md"><strong>문제가 생겼다면</strong><span>증상별로 원인과 해결 방법을 정리했습니다.</span></a>
+<a class="card" href="15-twin-dev.md"><strong>디지털 트윈 만들기</strong><span>개발자용 — 실제 CAD·파츠리스트로 PLC 와 같이 움직이는 설비 트윈을 만들고 FieldMon 과 통신을 맞춥니다.</span></a>
 <a class="card" href="download/FieldMon_UserManual_KO_v1.0.pdf"><strong>PDF 로 받기</strong><span>인쇄하거나 현장에 배포할 수 있는 PDF 판입니다.</span></a>
 </div>
 
@@ -33,6 +34,7 @@ description: FieldMon 산업용 필드버스 모니터링 프레임워크 사용
 | **화면별 사용법** | [라이브 모니터](04-monitor.md) · [기기·데이터 매퍼](05-devices.md) · [관계 빌더](06-relations.md) · [태그](07-tags.md) · [알람 액션](08-alarms.md) · [3D 디지털 트윈](09-twin.md) · [통신 설정·DB 관리](10-settings.md) |
 | **현장 적용** | [현장 장비 연결](11-field-connection.md) · [운영과 유지보수](12-operations.md) |
 | **참고** | [문제 해결](13-troubleshooting.md) · [부록](14-appendix.md) |
+| **디지털 트윈 제작 (개발자)** | [개요](15-twin-dev.md) · [Quick Start](16-twin-quickstart.md) · [설비 트윈 제작 과정](17-twin-process.md) · [모듈 규격](18-twin-contract.md) · [바인딩·애니메이션](19-twin-binding.md) · [CAD·파츠리스트 모델](20-twin-cad.md) · [설비 동작 모델](21-twin-sim.md) · [트윈 서버](22-twin-server.md) · [통신 인터페이스](23-twin-interface.md) · [배포·실설비 전환](24-twin-deploy.md) · [AI 에이전트 가이드](25-twin-ai-agent.md) |
 
 ## 표기 규칙
 

@@ -1,0 +1,47 @@
+<svg viewBox="0 0 900 290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="트윈 모듈 수명 주기: 등록부에 등록, 탭을 열면 지연 로드, mount(ctx), 실행 중 데이터·프레임·선택 처리, 탭을 떠나면 dispose">
+  <defs>
+    <marker id="tl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tl-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <rect x="10" y="40" width="150" height="80" rx="10" class="d-box"/>
+  <text x="85" y="72" text-anchor="middle" class="d-text">등록</text>
+  <text x="85" y="96" text-anchor="middle" class="d-mono">registry.ts</text>
+
+  <rect x="190" y="40" width="160" height="80" rx="10" class="d-box"/>
+  <text x="270" y="72" text-anchor="middle" class="d-text">탭 열기 → 로드</text>
+  <text x="270" y="96" text-anchor="middle" class="d-mono">load() 동적 import</text>
+
+  <rect x="380" y="40" width="150" height="80" rx="10" class="d-accent"/>
+  <text x="455" y="72" text-anchor="middle" class="d-text">마운트</text>
+  <text x="455" y="96" text-anchor="middle" class="d-mono">mount(ctx)</text>
+
+  <rect x="560" y="28" width="190" height="104" rx="10" class="d-box"/>
+  <text x="655" y="58" text-anchor="middle" class="d-text">실행</text>
+  <text x="655" y="82" text-anchor="middle" class="d-mono">ctx.onData → 상태·라벨</text>
+  <text x="655" y="102" text-anchor="middle" class="d-mono">onFrame → bind.update</text>
+  <text x="655" y="122" text-anchor="middle" class="d-mono">ctx.sample([국번, 이름])</text>
+
+  <rect x="780" y="40" width="110" height="80" rx="10" class="d-box"/>
+  <text x="835" y="72" text-anchor="middle" class="d-text">해제</text>
+  <text x="835" y="96" text-anchor="middle" class="d-mono">dispose()</text>
+
+  <path d="M160 80 L188 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <path d="M350 80 L378 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <path d="M530 80 L558 80" class="d-flow" marker-end="url(#tl-ahc)"/>
+  <path d="M750 80 L778 80" class="d-line" marker-end="url(#tl-ah)"/>
+  <text x="835" y="146" text-anchor="middle" class="d-muted">탭·보기 전환 시</text>
+
+  <rect x="430" y="196" width="200" height="70" rx="10" class="d-box"/>
+  <text x="530" y="226" text-anchor="middle" class="d-text">fieldmon 선택 상태</text>
+  <text x="530" y="248" text-anchor="middle" class="d-muted">라이브 모니터 · 기기 매퍼와 공유</text>
+  <path d="M600 134 L560 194" class="d-flow" marker-end="url(#tl-ahc)"/>
+  <text x="612" y="162" class="d-mono">3D 클릭 →</text>
+  <text x="612" y="178" class="d-mono">ctx.selectDevice(id)</text>
+  <path d="M500 194 L560 136" class="d-line" style="stroke-dasharray:4 4" marker-end="url(#tl-ah)"/>
+  <text x="248" y="170" class="d-mono">외부 선택 → focusDevice(id)</text>
+
+  <rect x="680" y="196" width="210" height="70" rx="10" class="d-box"/>
+  <text x="785" y="226" text-anchor="middle" class="d-text">트윈 머리</text>
+  <text x="785" y="248" text-anchor="middle" class="d-mono">setChips · setActions</text>
+  <path d="M750 112 L800 194" class="d-line" marker-end="url(#tl-ah)"/>
+</svg>

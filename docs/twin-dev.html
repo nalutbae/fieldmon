@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15. 디지털 트윈 제작 — 개요 — FieldMon 사용설명서</title>
+<meta name="description" content="Digital Twin 탭에 들어갈 설비 전용 3D 트윈을 만드는 표준 — 기본 트윈과 설비 트윈, 두 가지 구조, 읽는 순서, 핵심 원칙">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html" class="active" aria-current="page">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="15-디지털-트윈-제작-개요">15. 디지털 트윈 제작 — 개요</h1>
+<p class="lead">15~25장은 FieldMon 의 <b>Digital Twin</b> 탭에 들어갈 <b>설비 전용 3D 트윈</b>을 만드는 개발자와 AI 에이전트를 위한 안내입니다.
+9장의 기기 배치 뷰는 어떤 데이터셋이든 상자를 좌표에 놓아 상태를 보여 주는 공통 화면입니다. 이 부분이 다루는 것은 그보다 한참 위 —
+<b>실제 CAD 형상으로 그린 설비가, 실제 PLC 와 같은 논리로 움직이고, FieldMon 이 폴링하는 값과 한 화면에서 맞물리는 트윈</b>입니다.</p>
+
+<figure><img alt="LINK 분류기 설비 트윈" src="assets/img/twin-dev-link.png" loading="lazy"><figcaption>목표 수준의 예 — LINK 분류기 트윈. 컨베이어는 실제 CAD(STEP) 형상, 로봇·카메라·서보는 절차적 모델입니다. 소프트 PLC 2대가 실제 PLC 프로그램 구조 그대로 설비를 움직이고,
+정보 카드에는 파츠리스트 번호·규격·I/O 주소·"추정" 표시와 함께 FieldMon 이 Modbus TCP 로 폴링한 같은 장치의 값이 나옵니다.</figcaption></figure>
+<h2 id="두-수준의-트윈">두 수준의 트윈</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th>기본 트윈 (상태 표시)</th>
+<th>설비 트윈 (동작 재현)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>보여 주는 것</td>
+<td>기기별 상태, 측정값에 따른 회전·수위·계기·온도색</td>
+<td>물건 하나하나의 흐름, 실린더·로봇·서보의 동작 순서, 고장·인터록의 결과</td>
+</tr>
+<tr>
+<td>형상</td>
+<td>절차적 모델 (코드로 만든 도형)</td>
+<td><strong>사용자 CAD(STEP)</strong> + CAD 에 없는 부품만 절차적 보충</td>
+</tr>
+<tr>
+<td>움직이는 힘</td>
+<td>FieldMon 텔레메트리 (300ms 스냅샷)</td>
+<td><strong>설비 동작 모델</strong> (플랜트 + 소프트 PLC) 또는 실제 PLC 를 읽는 섀도</td>
+</tr>
+<tr>
+<td>근거 자료</td>
+<td>데이터셋의 포인트 목록</td>
+<td>STEP · 파츠리스트 · I/O 표 · PLC 프로그램 · 통신 계통도 · 장비 맵</td>
+</tr>
+<tr>
+<td>FieldMon 과의 약속</td>
+<td>포인트 이름</td>
+<td><strong>레지스터 맵 JSON</strong> — 데이터셋 · 트윈 서버 · PLC 프로그램이 같은 표</td>
+</tr>
+<tr>
+<td>구조</td>
+<td>패턴 A (트윈 모듈 하나)</td>
+<td>패턴 B (트윈 서버 + 모듈)</td>
+</tr>
+<tr>
+<td>쓰임</td>
+<td>관제 화면, 데모</td>
+<td>가상 시운전, PLC 프로그램 검증, 교육, 실제 설비 감시</td>
+</tr>
+<tr>
+<td>예</td>
+<td><code>examples/hello-twin</code> · <code>examples/factory-line</code></td>
+<td>LINK 분류기 (<code>3d-simulator-scada</code>)</td>
+</tr>
+<tr>
+<td>작업량 (경험치)</td>
+<td>하루 ~ 1주</td>
+<td>수 주 (AI 에이전트를 쓰면 크게 준다 — 25장)</td>
+</tr>
+</tbody>
+</table></div>
+<p>기본 트윈은 설비 트윈으로 가는 길의 첫 단계이기도 합니다. 모듈 규격(18장)·바인딩(19장)·배포(24장)는 두 수준에 공통입니다.</p>
+<h2 id="두-가지-구조">두 가지 구조</h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 450" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="디지털 트윈의 두 가지 패턴: 패턴 A 는 fieldmon 백엔드의 텔레메트리 스냅샷으로 트윈 모듈을 움직이고, 패턴 B 는 별도 트윈 서버(시뮬레이션 또는 실제 PLC 섀도)의 스냅샷으로 움직인다. 두 서버는 같은 레지스터 맵을 쓴다">
+  <defs>
+    <marker id="tp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tp-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="110" y="34" text-anchor="middle" class="d-title">현장</text>
+  <text x="420" y="34" text-anchor="middle" class="d-title">서버</text>
+  <text x="742" y="34" text-anchor="middle" class="d-title">브라우저 · Digital Twin 탭</text>
+  <rect x="20" y="150" width="180" height="120" rx="10" class="d-box"/>
+  <text x="110" y="190" text-anchor="middle" class="d-text">PLC · 계측 기기</text>
+  <text x="110" y="214" text-anchor="middle" class="d-muted">Modbus RTU / TCP</text>
+  <text x="110" y="246" text-anchor="middle" class="d-muted">(설비 전: 트윈 서버가</text>
+  <text x="110" y="262" text-anchor="middle" class="d-muted">PLC 를 흉내)</text>
+  <rect x="300" y="56" width="240" height="104" rx="10" class="d-box"/>
+  <text x="420" y="88" text-anchor="middle" class="d-text">fieldmon 백엔드</text>
+  <text x="420" y="112" text-anchor="middle" class="d-muted">폴링 · 해석 · 태그 · 알람 · 이력</text>
+  <text x="420" y="138" text-anchor="middle" class="d-mono">/api · /ws/telemetry</text>
+  <rect x="320" y="194" width="200" height="58" rx="10" class="d-accent"/>
+  <text x="420" y="219" text-anchor="middle" class="d-text">레지스터 맵 (JSON)</text>
+  <text x="420" y="240" text-anchor="middle" class="d-muted">하나의 약속 — 모두가 같은 표</text>
+  <rect x="300" y="290" width="240" height="116" rx="10" class="d-box"/>
+  <text x="420" y="320" text-anchor="middle" class="d-text">트윈 서버 (패턴 B 만)</text>
+  <text x="420" y="344" text-anchor="middle" class="d-muted">sim: 소프트 PLC + 설비 모델</text>
+  <text x="420" y="364" text-anchor="middle" class="d-muted">plc: 실제 PLC 를 읽는 섀도</text>
+  <text x="420" y="390" text-anchor="middle" class="d-mono">/sim/ws · 20Hz 스냅샷</text>
+  <rect x="600" y="50" width="285" height="380" rx="14" class="d-line" style="stroke-dasharray:5 5"/>
+  <rect x="620" y="70" width="245" height="72" rx="10" class="d-accent"/>
+  <text x="742" y="98" text-anchor="middle" class="d-text">TwinContext (ctx)</text>
+  <text x="742" y="122" text-anchor="middle" class="d-mono">sample · onData · selectDevice</text>
+  <rect x="620" y="172" width="245" height="84" rx="10" class="d-box"/>
+  <text x="742" y="202" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 A</text>
+  <text x="742" y="226" text-anchor="middle" class="d-muted">bind() 바인딩표 → three.js</text>
+  <text x="742" y="245" text-anchor="middle" class="d-mono">예: factory-line</text>
+  <rect x="620" y="296" width="245" height="110" rx="10" class="d-box"/>
+  <text x="742" y="326" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 B</text>
+  <text x="742" y="350" text-anchor="middle" class="d-muted">서버 스냅샷 보간 → three.js</text>
+  <text x="742" y="370" text-anchor="middle" class="d-muted">+ ctx 로 SCADA 값·선택 공유</text>
+  <text x="742" y="394" text-anchor="middle" class="d-mono">예: LINK 분류기</text>
+  <path d="M200 180 L300 112" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="222" y="132" class="d-mono">폴링</text>
+  <path d="M300 136 L200 204" class="d-line" style="stroke-dasharray:4 4" marker-end="url(#tp-ah)"/>
+  <text x="230" y="214" class="d-mono">명령 (선택)</text>
+  <path d="M200 250 L300 330" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="110" y="298" text-anchor="middle" class="d-mono">plc 모드 · 100ms 폴링</text>
+  <path d="M420 160 L420 194" class="d-line" style="stroke-dasharray:3 4"/>
+  <path d="M420 252 L420 290" class="d-line" style="stroke-dasharray:3 4"/>
+  <path d="M540 104 L618 104" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="94" text-anchor="middle" class="d-mono">WS 300ms</text>
+  <path d="M742 142 L742 170" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <path d="M540 350 L618 350" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="340" text-anchor="middle" class="d-mono">WS 20Hz</text>
+  <path d="M865 112 L878 112 L878 352 L867 352" class="d-line" marker-end="url(#tp-ah)"/>
+</svg>
+</figure>
+
+<ul>
+<li><strong>패턴 A — 텔레메트리 트윈.</strong> 브라우저 안의 트윈 모듈이 FieldMon 의 WebSocket 스냅샷만으로 움직입니다. 설비가 바뀌어도 FieldMon 통신 설정만 바꾸면 됩니다.</li>
+<li><strong>패턴 B — 트윈 서버.</strong> 별도 서버가 설비 동작 모델을 돌리거나(가상 운전), 실제 PLC 를 100ms 로 읽어 트윈을 움직입니다(섀도). 서버는 PLC 의 이더넷 모듈처럼 Modbus TCP 를 열어,
+  설비가 없을 때도 FieldMon 이 <strong>실제 PLC 를 읽을 때와 똑같은 경로</strong>로 폴링하게 합니다. 설비가 완성되면 그 자리에 실제 PLC 가 들어갈 뿐입니다.</li>
+</ul>
+<h2 id="읽는-순서">읽는 순서</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>하려는 일</th>
+<th>읽을 장</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>일단 하나 만들어 보기 (30분)</td>
+<td><a href="twin-quickstart.html">16 Quick Start</a></td>
+</tr>
+<tr>
+<td><strong>CAD·파츠리스트로 설비 트윈 만들기 — 전체 과정</strong></td>
+<td><a href="twin-process.html">17 설비 트윈 제작 과정</a> → 20 → 21 → 22 → 23</td>
+</tr>
+<tr>
+<td>트윈 모듈 API</td>
+<td><a href="twin-contract.html">18 모듈 규격</a></td>
+</tr>
+<tr>
+<td>값으로 움직이기 (계기·수위·색·램프)</td>
+<td><a href="twin-binding.html">19 바인딩·애니메이션</a></td>
+</tr>
+<tr>
+<td>STEP → GLB, 파츠리스트 대조, 장치 대장, CAD 노드 움직이기</td>
+<td><a href="twin-cad.html">20 CAD·파츠리스트로 3D 모델</a></td>
+</tr>
+<tr>
+<td>플랜트·센서·소프트 PLC (래더 이식), 회귀 시나리오</td>
+<td><a href="twin-sim.html">21 설비 동작 모델</a></td>
+</tr>
+<tr>
+<td>가상 운전·실제 PLC 섀도 서버, 스냅샷 보간</td>
+<td><a href="twin-server.html">22 트윈 서버</a></td>
+</tr>
+<tr>
+<td><strong>레지스터 맵 하나로 FieldMon·트윈·PLC 를 맞추기</strong>, 검증 도구</td>
+<td><a href="twin-interface.html">23 통신 인터페이스</a></td>
+</tr>
+<tr>
+<td>빌드·Docker·실제 설비 전환·출시 점검표</td>
+<td><a href="twin-deploy.html">24 배포·실설비 전환</a></td>
+</tr>
+<tr>
+<td>AI 에이전트에게 맡기기 (CAD 기반 설비 트윈 포함)</td>
+<td><a href="twin-ai-agent.html">25 AI 에이전트 가이드</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="키트-구성">키트 구성</h2>
+<pre><code>frontend/src/twins/           트윈 모듈 프레임워크 (Digital Twin 탭)
+├── types.ts · context.ts     모듈 규격과 구현
+├── TwinRouter.tsx · TwinHost.tsx   보기 전환 · 모듈 마운트 · 표준 머리(온라인·알람·데이터·점검 칩)
+├── registry.ts               등록부  ← 새 트윈은 여기에 한 줄
+├── runtime/                  공통 도구 — createStage · bind · Smoothed · loadModel · CAD 바인딩(cad.ts) · 색 규칙
+├── _template/ · examples/    새 모듈 출발점 · 예제 2개
+└── AGENTS.md                 AI 에이전트 작업 규칙
+frontend/scripts/twin_check.py   트윈 화면 자동 점검
+tools/twin-cad/               STEP → GLB + 노드 대장, 파츠리스트 추출, CAD ↔ BOM 대조표
+tools/twin-interface/         레지스터 맵 점검 · PLC 주소표 · 데이터셋 생성 · FieldMon 등록 · 값 대조 검증
+</code></pre>
+<h2 id="핵심-원칙">핵심 원칙</h2>
+<p>실제 설비(LINK 분류기, 1차 컨베이어 분류기)에 트윈을 만들고 FieldMon 에 통합하면서 얻은 원칙입니다. 모든 장의 규칙이 여기서 나옵니다.</p>
+<ol>
+<li><strong>근거 없는 값은 사실처럼 보이지 않는다.</strong> 파일(CAD 측정·BOM·I/O 표·PLC 프로그램)에 있는 값만 확정값입니다. 나머지는 "추정" 으로 표시하고 목록으로 관리합니다.</li>
+<li><strong>형상은 CAD, 사양은 BOM.</strong> CAD 작성자는 비슷한 모델로 대체해 그리는 경우가 많습니다. 차이는 지우지 말고 대조표와 정보 카드에 남깁니다.</li>
+<li><strong>약속은 하나.</strong> 기기 국번·포인트 이름·Modbus 주소는 레지스터 맵 JSON 한 곳에 두고, FieldMon 데이터셋 · 트윈 서버 · PLC 주소표를 모두 여기서 만듭니다. 같은 내용을 두 곳에 손으로 적으면 반드시 어긋납니다.</li>
+<li><strong>PLC 논리는 고치지 않고 옮긴다.</strong> 시뮬레이션이 이상하게 움직이면 래더를 고치지 말고 배치(센서 위치·속도)를 의심하고, 근거와 함께 기록합니다. 그 기록이 설계 확인 사항이 됩니다.</li>
+<li><strong>받은 값만 보여 준다.</strong> 값을 믿을 수 없으면(오프라인·통신 끊김) 움직임을 멈추고 회색으로 보입니다.</li>
+<li><strong>시뮬레이션과 실제 설비가 같은 화면·같은 경로를 쓴다.</strong> 전환은 설정(오버레이) 하나여야 합니다.</li>
+<li><strong>트윈은 탭의 손님.</strong> <code>ctx.host</code> 안에만 그리고, 전역 CSS 를 쓰지 않고, 떠날 때 모두 정리하고, 탭을 열 때만 내려받습니다.</li>
+<li><strong>표와 코드를 나눈다.</strong> 장치 대장·배치·바인딩·레지스터 맵은 데이터 파일로, 그리는 방법은 코드로. 공정 담당자가 표만 보고 검토할 수 있어야 합니다.</li>
+<li><strong>명령은 확인을 거치고, 안전은 PLC 가 지킨다.</strong></li>
+<li><strong>눈과 스크립트로 확인한다.</strong> 3D 는 스크린샷으로 직접 보고, 시뮬레이션은 회귀 시나리오로, 통신은 값 대조 도구로 확인한 뒤에 "됐다" 고 말합니다.</li>
+</ol>
+<h2 id="용어">용어</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>용어</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>트윈 모듈</td>
+<td><code>TwinModule</code> 을 기본 내보내기로 가진 폴더. Digital Twin 탭의 3D 화면 하나</td>
+</tr>
+<tr>
+<td>등록부</td>
+<td><code>registry.ts</code> — 어떤 데이터셋에서 어떤 모듈을 쓸지 적은 목록</td>
+</tr>
+<tr>
+<td>컨텍스트 (<code>ctx</code>)</td>
+<td>FieldMon 이 모듈에 주는 창구 — 값 읽기, 선택, 머리 칩·버튼, 명령</td>
+</tr>
+<tr>
+<td>바인딩</td>
+<td>"3D 노드 ↔ 포인트 ↔ 효과" 연결 하나</td>
+</tr>
+<tr>
+<td>노드 대장</td>
+<td>STEP 을 변환할 때 나오는 CAD 노드 목록 (이름·삼각형·CAD mm 바운딩)</td>
+</tr>
+<tr>
+<td><strong>장치 대장</strong></td>
+<td>설비 트윈의 중심 표 — 장치마다 CAD 노드 · 파츠리스트 번호 · I/O 주소 · 동작(이동 방향·스트로크) · FieldMon 국번을 잇는다 (20장)</td>
+</tr>
+<tr>
+<td>플랜트 모델</td>
+<td>벨트·실린더·센서·로봇의 물리적 동작을 계산하는 코드 (21장)</td>
+</tr>
+<tr>
+<td>소프트 PLC</td>
+<td>실제 PLC 프로그램(래더)을 렁 순서 그대로 옮긴 코드 (21장)</td>
+</tr>
+<tr>
+<td>트윈 서버</td>
+<td>설비 동작 모델을 돌리거나(sim) 실제 PLC 를 읽어(plc) 스냅샷을 보내는 서비스</td>
+</tr>
+<tr>
+<td>섀도</td>
+<td>실제 PLC 값을 받아 트윈을 움직이는 모드</td>
+</tr>
+<tr>
+<td>레지스터 맵</td>
+<td>PLC 가 Modbus TCP 로 공개하는 주소표 JSON. 설비 트윈의 단일 약속 (23장)</td>
+</tr>
+<tr>
+<td>stale</td>
+<td>값을 믿을 수 없는 상태 — 기기 오프라인(8초) 또는 스냅샷 끊김(3초)</td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="appendix.html"><small>이전</small>부록</a><a class="next" href="twin-quickstart.html"><small>다음</small>16. 트윈 Quick Start</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#두-수준의-트윈">두 수준의 트윈</a></li><li><a href="#두-가지-구조">두 가지 구조</a></li><li><a href="#읽는-순서">읽는 순서</a></li><li><a href="#키트-구성">키트 구성</a></li><li><a href="#핵심-원칙">핵심 원칙</a></li><li><a href="#용어">용어</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

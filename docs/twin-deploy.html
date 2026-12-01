@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>24. 통합 · 배포 · 실제 설비 전환 — FieldMon 사용설명서</title>
+<meta name="description" content="빌드와 지연 로드, 외부 3D 앱 임베드, Docker·nginx 설정, 명령 쓰기 추가, 시뮬레이터에서 실제 설비로 전환하는 순서, 출시 점검표">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html" class="active" aria-current="page">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="24-통합-배포-실제-설비-전환">24. 통합 · 배포 · 실제 설비 전환</h1>
+<h2 id="빌드와-지연-로드">빌드와 지연 로드</h2>
+<p>트윈 코드와 모델은 <strong>Digital Twin 탭을 열 때만</strong> 내려받아야 합니다. 등록부의 <code>load: () =&gt; import('./my-plant')</code> 가 그 경계입니다.</p>
+<pre><code class="language-bash">cd frontend
+npx tsc -b &amp;&amp; npm run build
+</code></pre>
+<p>빌드 결과에서 트윈이 별도 파일로 나뉘었는지 확인합니다.</p>
+<pre><code>dist/assets/index-*.js          ← 첫 화면 (트윈 코드가 없어야 한다)
+dist/assets/TwinRouter-*.js     ← three.js + 기기 배치 뷰
+dist/assets/runtime-*.js        ← 트윈 공통 도구
+dist/assets/my-plant-*.js       ← 이 트윈
+dist/assets/cell-*.glb          ← 모델
+</code></pre>
+<div class="admonition warning">
+<p class="admonition-title">정적 import 하나가 경계를 무너뜨립니다</p>
+<p>다른 탭이나 <code>App.tsx</code> 에서 트윈 모듈·<code>runtime</code> 을 정적으로 import 하면 three.js 가 첫 화면 번들에 들어갑니다.
+트윈 관련 import 는 <code>src/twins/</code> 안에서만 합니다.</p>
+</div>
+<h2 id="기존-3d-앱을-넣을-때">기존 3D 앱을 넣을 때</h2>
+<p>이미 단독으로 동작하는 3D 앱(예: 가상 시운전 시뮬레이터)이 있다면 다시 만들지 말고 <strong>마운트 가능한 앱</strong> 으로 바꿔 넣습니다.
+LINK 분류기 트윈이 이 방법으로 들어갔습니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>할 일</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>진입점 바꾸기</td>
+<td><code>main.ts</code> 가 하던 일을 <code>mountApp(host, options) → { dispose }</code> 로. 단독 실행도 이 함수를 부르게 해 <strong>소스를 하나로</strong> 유지</td>
+</tr>
+<tr>
+<td>DOM 범위</td>
+<td><code>document.getElementById</code> 대신 <code>host.querySelector</code>. 같은 id 가 두 번 생길 수 있다</td>
+</tr>
+<tr>
+<td>CSS 범위</td>
+<td>모든 선택자를 루트 클래스 아래로 (<code>.lk-app .panel { … }</code>). <code>body</code> · <code>:root</code> 스타일 금지</td>
+</tr>
+<tr>
+<td>크기</td>
+<td><code>window.resize</code> 대신 <code>ResizeObserver(host)</code></td>
+</tr>
+<tr>
+<td>해제</td>
+<td>렌더 루프·리스너·WebSocket·WebGL 을 <code>dispose()</code> 에서 모두 정리. 모델 캐시는 재사용</td>
+</tr>
+<tr>
+<td>조작 경로</td>
+<td>화면 조작을 "명령" 으로 모아 두면(로컬은 바로 적용, 원격은 서버로) 시뮬레이션·원격·섀도가 같은 화면 코드를 쓴다</td>
+</tr>
+</tbody>
+</table></div>
+<p>다른 저장소의 소스를 직접 빌드에 포함하려면 Vite 별칭과 three.js 중복 제거를 설정합니다.</p>
+<pre><code class="language-ts">// vite.config.ts
+resolve: {
+  alias: { '@plant3d': fileURLToPath(new URL('../../plant-3d/src', import.meta.url)) },
+  dedupe: ['three'],                         // three 가 두 벌 들어가면 instanceof 검사가 깨진다
+},
+server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../../plant-3d'] } },
+</code></pre>
+<pre><code class="language-jsonc">// tsconfig.app.json — 외부 소스가 frontend 의 three 타입을 쓰게
+&quot;paths&quot;: { &quot;@plant3d/*&quot;: [&quot;../../plant-3d/src/*&quot;], &quot;three&quot;: [&quot;./node_modules/@types/three&quot;] }
+</code></pre>
+<h2 id="docker-와-nginx">Docker 와 nginx</h2>
+<p>fieldmon 의 프런트 컨테이너(nginx)는 정적 파일과 프록시를 맡습니다. 트윈을 위해 확인할 것:</p>
+<pre><code class="language-nginx">server {
+    # Docker 내장 DNS — 컨테이너가 다시 만들어져 IP 가 바뀌어도 요청마다 다시 찾는다
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $fm_backend http://backend:8710;
+    set $twin_server http://twin-server:8720;      # 패턴 B 만
+
+    # 해시가 붙은 빌드 파일(트윈 청크·GLB)은 오래 캐시
+    location /assets/ { expires 30d; add_header Cache-Control &quot;public, immutable&quot;; }
+
+    location /api/ { proxy_pass $fm_backend; }
+    location /ws/  { proxy_pass $fm_backend; proxy_http_version 1.1;
+                     proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection &quot;upgrade&quot;;
+                     proxy_read_timeout 3600s; }
+    location /sim/ { proxy_pass $twin_server; proxy_http_version 1.1;           # 패턴 B 만
+                     proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection &quot;upgrade&quot;;
+                     proxy_buffering off; proxy_read_timeout 3600s; }
+    location / { try_files $uri $uri/ /index.html; }
+}
+</code></pre>
+<div class="admonition danger">
+<p class="admonition-title">proxy_pass 에 호스트 이름을 직접 쓰면</p>
+<p>nginx 는 시작할 때 한 번만 IP 를 찾습니다. 백엔드·트윈 서버 컨테이너만 다시 만들면(오버레이 전환, 재배포) 옛 IP 로 보내 <strong>502 Bad Gateway</strong> 가 납니다.
+위처럼 <code>resolver</code> + 변수로 두면 프런트를 재시작하지 않아도 따라갑니다.</p>
+</div>
+<ul>
+<li>빌드 컨텍스트가 저장소 밖(다른 폴더의 3D 소스)을 포함해야 하면, 상위 폴더를 컨텍스트로 쓰고 <code>.dockerignore</code> 를 <strong>화이트리스트</strong>(<code>*</code> 후 <code>!필요한/경로</code>)로 둡니다. 대용량 자료(CAD 원본·문서)가 빌드에 딸려 가지 않습니다.</li>
+<li>모델 파일은 이미지에 들어갑니다. 수십 MB 를 넘으면 별도 정적 서버·CDN 을 검토합니다.</li>
+</ul>
+<h2 id="명령-쓰기-기능-추가">명령 쓰기 기능 추가</h2>
+<p>FieldMon 1.0 은 읽기(폴링)만 합니다. 트윈·SCADA 에서 PLC 로 명령을 보내려면 백엔드에 Modbus 쓰기를 추가합니다.
+LINK SCADA 에서 추가한 구현을 기준으로 한 요구사항입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>위치</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>drivers/modbus.py</code></td>
+<td>쓰기 요청 PDU 생성(FC06 단일 · FC16 다중)과 응답 검사</td>
+</tr>
+<tr>
+<td><code>drivers/modbus_master.py</code></td>
+<td><strong>쓰기 대기열</strong> — 폴링 사이에 같은 연결로 보낸다 (동시 접속 수를 늘리지 않음). 성공·실패 카운터</td>
+</tr>
+<tr>
+<td><code>routes.py</code></td>
+<td><code>POST /api/io/write</code> <code>{ "slave", "address", "value" \| "values" }</code> → <code>{ ok, raw_hex }</code>. 시뮬레이터 모드에서는 409</td>
+</tr>
+<tr>
+<td>(선택) 프로젝트 API</td>
+<td><code>POST /api/&lt;프로젝트&gt;/command</code> <code>{ "command": "start" }</code> → 명령 코드로 바꿔 쓰기</td>
+</tr>
+<tr>
+<td>시험</td>
+<td>가짜 Modbus TCP 서버로 쓰기 → 레지스터 값 확인 (종단 시험)</td>
+</tr>
+</tbody>
+</table></div>
+<p>트윈 모듈은 <code>ctx.write()</code> 만 부르면 됩니다. API 가 없으면 <code>ctx.write()</code> 가 안내 오류를 던지므로, 버튼은 그 경우 숨기거나 비활성화합니다.</p>
+<h2 id="시뮬레이터에서-실제-설비로">시뮬레이터에서 실제 설비로</h2>
+<p>트윈은 처음부터 끝까지 같은 화면입니다. 바뀌는 것은 <strong>값을 어디서 받느냐</strong> 뿐입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>패턴 A</th>
+<th>패턴 B</th>
+<th>확인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. 개발</td>
+<td>내장 시뮬레이터 (데이터셋 파형)</td>
+<td>트윈 서버 sim 모드</td>
+<td>점검표 전체</td>
+</tr>
+<tr>
+<td>2. 리허설</td>
+<td>Modbus 시뮬레이터/게이트웨이로 실제 프로토콜 폴링</td>
+<td><code>plc-test</code> 오버레이 (에뮬레이터를 PLC 자리에)</td>
+<td>실제와 같은 경로로 16/16 온라인, 명령 왕복</td>
+</tr>
+<tr>
+<td>3. 단독 통신 시험</td>
+<td>Modbus 도구로 PLC 를 직접 읽기 (주소·바이트 순서·하트비트)</td>
+<td>같음</td>
+<td><a href="field-connection.html">11장 현장 장비 연결</a></td>
+</tr>
+<tr>
+<td>4. 실제 연동</td>
+<td><strong>Settings → 통신 설정</strong> 을 실제 PLC 로</td>
+<td><code>plc</code> 오버레이</td>
+<td>값이 현장과 일치, 섀도 불일치 목록이 비어 있음</td>
+</tr>
+<tr>
+<td>5. 운영</td>
+<td>알람·태그·이력과 함께</td>
+<td>같음</td>
+<td><a href="operations.html">12장 운영</a></td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition tip">
+<p class="admonition-title">불일치는 기회입니다</p>
+<p>실제 연동 첫날 트윈과 현장이 다르게 움직이는 곳이 바로 배선·주소·PLC 논리의 오류 후보입니다.
+섀도의 불일치 목록(패턴 B)이나 바인딩 값(패턴 A)을 현장 점검표로 쓰세요.</p>
+</div>
+<h2 id="점검표">점검표</h2>
+<p>출시 전에 모두 확인합니다. AI 에이전트에게 맡길 때도 이 표를 완료 조건으로 줍니다 (<a href="twin-ai-agent.html">25장</a>).</p>
+<p><strong>기능</strong></p>
+<ul>
+<li>[ ] 등록한 데이터셋에서 보기 막대에 트윈이 나오고, 기본 보기 규칙대로 열린다</li>
+<li>[ ] 머리에 빨간 <strong>점검</strong> 칩이 없다 (노드·포인트 이름 모두 맞음)</li>
+<li>[ ] 바인딩한 값이 바뀌면 3D 가 부드럽게 따라간다</li>
+<li>[ ] 3D 클릭 ↔ 라이브 모니터 선택이 양방향으로 맞는다</li>
+<li>[ ] <strong>시점</strong> 버튼이 시작 시점으로 돌아간다</li>
+</ul>
+<p><strong>정직함</strong></p>
+<ul>
+<li>[ ] 시뮬레이터(또는 통신)를 끄면 10초 안에 회색·정지, 켜면 복귀</li>
+<li>[ ] 브라우저 네트워크를 끊으면 <strong>데이터</strong> 칩이 <code>끊김</code>, 트윈이 정지</li>
+<li>[ ] 추정·시뮬레이션으로 그린 요소가 구분되어 보인다</li>
+<li>[ ] 라벨 값에 단위가 있고, 알람 상태가 색으로 드러난다</li>
+</ul>
+<p><strong>안정성·성능</strong></p>
+<ul>
+<li>[ ] 보기 전환을 10번 반복해도 콘솔에 오류·WebGL 컨텍스트 경고가 없고, 메모리가 계속 늘지 않는다</li>
+<li>[ ] 백엔드(·트윈 서버)를 재시작해도 새로고침 없이 복구된다</li>
+<li>[ ] 대상 PC(관제실 PC·원격 화면)에서 30fps 이상, 첫 표시 3초 이하</li>
+<li>[ ] <code>npm run build</code> 에서 트윈이 별도 청크</li>
+</ul>
+<p><strong>보안·운영</strong></p>
+<ul>
+<li>[ ] 사용자 입력이 라벨 HTML 에 들어갈 때 <code>escapeHtml</code> 을 거친다</li>
+<li>[ ] 명령 버튼은 확인 창이 있고, PLC 인터록을 문서로 확인했다</li>
+<li>[ ] 모델 파일에 기밀 형상이 남아 있지 않다</li>
+<li>[ ] 트윈 폴더에 README (무엇을 보여 주는지, 바인딩표 검토자·날짜) 가 있다</li>
+</ul>
+<h2 id="성능-재기">성능 재기</h2>
+<ul>
+<li><code>stage.stats()</code> 가 <code>{ fps, calls, triangles }</code> 를 돌려줍니다. 개발 중에는 모듈에서 <code>if (import.meta.env.DEV) Object.assign(window, { __stage: stage })</code> 로 잠시 노출해 콘솔에서 <code>__stage.stats()</code> 를 봅니다.</li>
+<li>브라우저 성능 도구(<kbd>F12</kbd> → Performance)로 프레임 시간과 가비지 수집을 봅니다.</li>
+<li><strong>헤드리스 캡처는 성능 측정이 아닙니다.</strong> GPU 없는 자동 시험(SwiftShader)은 1fps 미만이 흔합니다. 기능 확인에만 쓰고, 성능은 실제 PC 에서 잽니다.</li>
+</ul>
+<h2 id="유지보수">유지보수</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>바뀌는 것</th>
+<th>트윈에 생기는 일</th>
+<th>대응</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>포인트 이름 변경</td>
+<td>머리에 <strong>점검</strong> 칩, 해당 움직임 정지</td>
+<td>바인딩표 수정 (이름이 약속이므로 변경은 공지)</td>
+</tr>
+<tr>
+<td>기기 추가</td>
+<td>배치표에 없으면 트윈에 안 보임</td>
+<td>배치표에 추가, 모델 배치</td>
+</tr>
+<tr>
+<td>알람 범위 변경</td>
+<td>상태색·<code>alarm</code> 효과는 자동 반영</td>
+<td><code>input</code> 범위를 쓴 효과는 함께 검토</td>
+</tr>
+<tr>
+<td>CAD 설계 변경</td>
+<td>모델 불일치</td>
+<td>변환 스크립트로 GLB 재생성, 노드 이름 유지 확인</td>
+</tr>
+<tr>
+<td>규격 버전 변경</td>
+<td>콘솔 경고</td>
+<td><a href="twin-contract.html#버전-정책">18장 버전 정책</a>대로 이전</td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-interface.html"><small>이전</small>23. 통신 인터페이스</a><a class="next" href="twin-ai-agent.html"><small>다음</small>25. AI 에이전트 가이드</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#빌드와-지연-로드">빌드와 지연 로드</a></li><li><a href="#기존-3d-앱을-넣을-때">기존 3D 앱을 넣을 때</a></li><li><a href="#docker-와-nginx">Docker 와 nginx</a></li><li><a href="#명령-쓰기-기능-추가">명령 쓰기 기능 추가</a></li><li><a href="#시뮬레이터에서-실제-설비로">시뮬레이터에서 실제 설비로</a></li><li><a href="#점검표">점검표</a></li><li><a href="#성능-재기">성능 재기</a></li><li><a href="#유지보수">유지보수</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

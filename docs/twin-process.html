@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>17. 설비 트윈 제작 과정 — CAD 에서 운영까지 — FieldMon 사용설명서</title>
+<meta name="description" content="사용자 CAD(STEP)·파츠리스트·I/O 표·PLC 프로그램으로 동작을 재현하는 설비 트윈을 만들고 FieldMon 과 통신을 맞추기까지의 전체 지도 — 자료, 단일 원본 표, 단계와 통과 조건">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html" class="active" aria-current="page">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="17-설비-트윈-제작-과정-cad-에서-운영까지">17. 설비 트윈 제작 과정 — CAD 에서 운영까지</h1>
+<p>이 장은 지도입니다. 실제 설비의 CAD 와 자료로 <strong>동작을 재현하는 설비 트윈</strong>을 만들어 FieldMon 의 Digital Twin 탭에 넣고,
+FieldMon 이 실제 PLC 를 읽는 것과 같은 통신 인터페이스로 맞추기까지의 전체 흐름을 보여 줍니다. 각 단계의 방법은 20~23장에 있습니다.</p>
+<h2 id="완성된-설비-트윈의-구성">완성된 설비 트윈의 구성</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>층</th>
+<th>내용</th>
+<th>근거 자료</th>
+<th>장</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3D 형상</td>
+<td>CAD 를 변환한 GLB + CAD 에 없는 부품의 절차적 모델</td>
+<td>STEP</td>
+<td>20</td>
+</tr>
+<tr>
+<td>장치 대장</td>
+<td>장치마다 CAD 노드 · 파츠리스트 번호 · I/O 주소 · 동작 · FieldMon 국번</td>
+<td>STEP · 파츠리스트 · I/O 표</td>
+<td>20</td>
+</tr>
+<tr>
+<td>설비 동작 모델</td>
+<td>플랜트(벨트·실린더·센서·로봇·서보) + 소프트 PLC(래더 이식) + 통신 시간</td>
+<td>PLC 프로그램 · I/O 표 · CAD 측정</td>
+<td>21</td>
+</tr>
+<tr>
+<td>화면</td>
+<td>3D + 운전·시퀀스·I/O·통신·고장 탭 + 정보 카드(사양·I/O·실시간·추정·SCADA 값)</td>
+<td>장치 대장</td>
+<td>21 · 18</td>
+</tr>
+<tr>
+<td>트윈 서버</td>
+<td>sim: 가상 운전 + Modbus TCP 서버 / plc: 실제 PLC 섀도</td>
+<td>동작 모델 · 레지스터 맵</td>
+<td>22</td>
+</tr>
+<tr>
+<td>FieldMon 연동</td>
+<td>데이터셋(폴링) · 명령 · Digital Twin 모듈 · 선택 공유</td>
+<td>레지스터 맵</td>
+<td>23 · 18</td>
+</tr>
+<tr>
+<td>배포</td>
+<td>Docker Compose + 실제 PLC 오버레이 · 리허설 오버레이</td>
+<td>—</td>
+<td>24</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="입력-자료">입력 자료</h2>
+<p>작업을 시작하기 전에 자료를 한 폴더에 모읍니다 (AI 에이전트에게 줄 "자료 꾸러미" 이기도 합니다 — 25장).</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>자료</th>
+<th>얻는 것</th>
+<th>없으면</th>
+<th>주의</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CAD (STEP, 어셈블리)</strong></td>
+<td>형상 · 배치 · 치수의 정본</td>
+<td>사진·도면으로 절차적 모델 (치수는 추정)</td>
+<td>어셈블리 구조와 부품 이름이 있어야 노드로 찾을 수 있다. 헤드리스 변환은 색을 잃는다</td>
+</tr>
+<tr>
+<td><strong>파츠리스트 (xlsx)</strong></td>
+<td>모델명·제조사·수량의 정본</td>
+<td>CAD 라벨로 추정</td>
+<td>병합 셀(여러 행이 한 품목), 판매처 사진(저작권)</td>
+</tr>
+<tr>
+<td><strong>I/O 표 · 변수표 · 결선도</strong></td>
+<td>센서·액추에이터 주소, a/b 접점</td>
+<td>래더에서 역추적</td>
+<td>결선도·I/O 표·래더가 서로 다른 경우가 많다 — 대조 필수</td>
+</tr>
+<tr>
+<td><strong>PLC 프로그램</strong> (래더/IL, 플로우차트, 에러표)</td>
+<td>동작 논리 — 소프트 PLC 의 원본</td>
+<td>시퀀스 설명으로 단순화 (그 사실을 화면에 표시)</td>
+<td>렁 순서·P/N 엣지·SET/RST 를 확대해서 확인</td>
+</tr>
+<tr>
+<td><strong>통신 계통도 · 장비 Modbus 맵</strong></td>
+<td>버스 구성·국번·레지스터·속도</td>
+<td>—</td>
+<td>손그림·구버전 혼재 — 최신본 확인</td>
+</tr>
+<tr>
+<td>결정 사항 · 요구 사양</td>
+<td>바뀐 구성 (예: 서보 I/O 를 다른 PLC 로)</td>
+<td>—</td>
+<td>결정 날짜와 근거를 남긴다</td>
+</tr>
+<tr>
+<td>사진</td>
+<td>진행 방향 · 배치 · 센서 종류 확인</td>
+<td>—</td>
+<td>원근 때문에 같은 깊이의 물체끼리만 비율을 쓴다</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition warning">
+<p class="admonition-title">자료끼리 어긋나는 것이 정상입니다</p>
+<p>BOM 과 CAD 모델명이 다르고, 매뉴얼에는 다른 프로젝트에서 가져온 템플릿 내용(다른 PLC 모델, 둥근 숫자의 성능 표)이 섞여 있고,
+파일 이름과 내용이 뒤바뀐 경우도 실제로 있었습니다. <strong>이름이 아니라 내용을 열어 확인</strong>하고, 어긋남은 "어느 쪽을 택했는지 + 이유" 로 기록합니다.</p>
+</div>
+<h2 id="단일-원본-표">단일 원본 표</h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="설비 트윈 자료 흐름: CAD·파츠리스트·I/O 표·PLC 프로그램·통신 계통도가 노드 대장, 장치 대장, 배치표, 레지스터 맵이라는 단일 원본 표로 모이고, 거기서 3D, 설비 동작 모델, 트윈 서버, FieldMon 데이터셋, PLC 주소표가 만들어진다">
+  <defs>
+    <marker id="tr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tr-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="105" y="22" text-anchor="middle" class="d-title">입력 자료</text>
+  <text x="340" y="22" text-anchor="middle" class="d-title">단일 원본 표</text>
+  <text x="700" y="22" text-anchor="middle" class="d-title">만들어지는 것</text>
+  <rect x="20" y="40" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="63" text-anchor="middle" class="d-text">CAD (STEP)</text>
+  <text x="105" y="82" text-anchor="middle" class="d-muted">형상·배치의 정본</text>
+  <rect x="20" y="108" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="131" text-anchor="middle" class="d-text">파츠리스트 (xlsx)</text>
+  <text x="105" y="150" text-anchor="middle" class="d-muted">사양·수량의 정본</text>
+  <rect x="20" y="176" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="199" text-anchor="middle" class="d-text">I/O 표 · 결선도</text>
+  <text x="105" y="218" text-anchor="middle" class="d-muted">주소·접점</text>
+  <rect x="20" y="258" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="281" text-anchor="middle" class="d-text">PLC 프로그램</text>
+  <text x="105" y="300" text-anchor="middle" class="d-muted">래더 · 플로우 · 에러표</text>
+  <rect x="20" y="326" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="349" text-anchor="middle" class="d-text">통신 계통도 · 장비 맵</text>
+  <text x="105" y="368" text-anchor="middle" class="d-muted">버스·국번·레지스터</text>
+  <rect x="250" y="40" width="180" height="62" rx="9" class="d-box"/>
+  <text x="340" y="64" text-anchor="middle" class="d-text">노드 대장 · 대조표</text>
+  <text x="340" y="86" text-anchor="middle" class="d-mono">tools/twin-cad</text>
+  <rect x="250" y="130" width="180" height="70" rx="9" class="d-accent"/>
+  <text x="340" y="158" text-anchor="middle" class="d-title">장치 대장</text>
+  <text x="340" y="180" text-anchor="middle" class="d-muted">CAD 노드·BOM·I/O·동작·국번</text>
+  <rect x="250" y="216" width="180" height="50" rx="9" class="d-box"/>
+  <text x="340" y="238" text-anchor="middle" class="d-text">배치표 · 추정 목록</text>
+  <text x="340" y="256" text-anchor="middle" class="d-muted">[CAD] 실측 / [추정]</text>
+  <rect x="250" y="316" width="180" height="70" rx="9" class="d-accent"/>
+  <text x="340" y="344" text-anchor="middle" class="d-title">레지스터 맵 JSON</text>
+  <text x="340" y="366" text-anchor="middle" class="d-muted">FieldMon 과의 약속</text>
+  <rect x="520" y="40" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="63" text-anchor="middle" class="d-text">3D — GLB + 재질 규칙·이동부·센서 표시</text>
+  <text x="700" y="82" text-anchor="middle" class="d-mono">20장 · runtime/cad.ts</text>
+  <rect x="520" y="110" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="133" text-anchor="middle" class="d-text">설비 동작 모델 — 플랜트 + 소프트 PLC</text>
+  <text x="700" y="152" text-anchor="middle" class="d-mono">21장 · 회귀 시나리오</text>
+  <rect x="520" y="190" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="213" text-anchor="middle" class="d-text">트윈 서버 — sim(가상 운전) · plc(섀도)</text>
+  <text x="700" y="232" text-anchor="middle" class="d-mono">22장 · Modbus TCP · WS 스냅샷</text>
+  <rect x="520" y="270" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="293" text-anchor="middle" class="d-text">FieldMon 데이터셋 · 폴링 · Digital Twin 모듈</text>
+  <text x="700" y="312" text-anchor="middle" class="d-mono">23장 · regmap dataset / apply / verify</text>
+  <rect x="520" y="340" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="363" text-anchor="middle" class="d-text">PLC 주소표 → 실제 PLC 프로그램</text>
+  <text x="700" y="382" text-anchor="middle" class="d-mono">regmap doc</text>
+  <path d="M190 67 L248 67" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 135 L248 90" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M340 102 L340 128" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 203 L248 180" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 353 L248 351" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 290 L492 290 L492 142 L518 142" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M430 150 L518 70" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 165 L518 132" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 240 L486 240 L486 152 L518 152" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M440 200 L440 314" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M700 164 L700 188" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M430 330 L518 222" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 350 L518 300" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 370 L518 367" class="d-flow" marker-end="url(#tr-ahc)"/>
+</svg>
+</figure>
+
+<p>자료는 다섯 개의 표로 모이고, 화면·시뮬레이션·서버·FieldMon·PLC 문서는 모두 이 표에서 만들어집니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>표</th>
+<th>만드는 방법</th>
+<th>파일 예</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>노드 대장 · CAD↔BOM 대조표</td>
+<td>자동 생성 (<code>build_glb.mjs</code> · <code>partslist.py</code> · <code>match_parts.py</code>) 후 사람이 검토</td>
+<td><code>plant.nodes.csv</code> · <code>cad_bom.csv</code></td>
+</tr>
+<tr>
+<td><strong>장치 대장</strong></td>
+<td>사람 + 에이전트가 작성. 설비 트윈의 중심</td>
+<td><code>data/units.ts</code></td>
+</tr>
+<tr>
+<td>배치표 · 추정 목록</td>
+<td>노드 대장 바운딩으로 측정 (<code>[CAD]</code>), 자료에 없는 값은 <code>[추정]</code></td>
+<td><code>data/layout.ts</code> · <code>data/estimates.ts</code></td>
+</tr>
+<tr>
+<td>I/O 표 · 파츠 표</td>
+<td>자료를 코드 데이터로 옮김 (원문 주소·이름 그대로)</td>
+<td><code>data/io.ts</code> · <code>data/parts.ts</code></td>
+</tr>
+<tr>
+<td><strong>레지스터 맵</strong></td>
+<td>PLC 가 공개할 값을 정해 JSON 으로</td>
+<td><code>register_map.json</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="단계와-통과-조건">단계와 통과 조건</h2>
+<p>단계마다 <strong>통과 조건</strong>을 확인하고 넘어갑니다. ◆ 는 사람의 승인이 필요한 지점입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>할 일</th>
+<th>산출물</th>
+<th>통과 조건</th>
+<th>장</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0. 자료 파악 ◆</td>
+<td>자료 읽기, 교차 검증 (BOM↔CAD, I/O 표↔결선도↔래더, 매뉴얼 템플릿 걸러내기)</td>
+<td>분석 보고서 — 확정 사실 · 불일치 · 질문</td>
+<td>질문에 사람이 답했다</td>
+<td>25</td>
+</tr>
+<tr>
+<td>1. CAD 변환</td>
+<td>STEP → GLB + 노드 대장</td>
+<td><code>plant.glb</code> · <code>plant.nodes.csv</code></td>
+<td>전체 크기·바닥 높이가 도면과 일치, 스크린샷에서 형상이 바로 섰다</td>
+<td>20</td>
+</tr>
+<tr>
+<td>2. CAD↔BOM 대조</td>
+<td>파츠리스트 추출 → 대조표 → 눈으로 확인</td>
+<td><code>cad_bom.csv</code></td>
+<td>BOM 모든 품목이 일치 / 대체 모델 / CAD 에 없음(보충 또는 제외) 중 하나로 정리됨</td>
+<td>20</td>
+</tr>
+<tr>
+<td>3. 장치 대장 ◆</td>
+<td>장치마다 CAD 노드·BOM 번호·I/O·동작·국번</td>
+<td><code>units.ts</code></td>
+<td>모든 I/O 주소가 어떤 장치에 속한다, 공정 담당자 검토</td>
+<td>20</td>
+</tr>
+<tr>
+<td>4. 배치 측정</td>
+<td>노드 대장 바운딩 → 배치표 (mm)</td>
+<td><code>layout.ts</code> · 추정 목록</td>
+<td>눈대중 값이 없다 — 모두 <code>[CAD]</code> 또는 <code>[추정]</code></td>
+<td>20</td>
+</tr>
+<tr>
+<td>5. 3D 바인딩</td>
+<td>재질 규칙 · 이동부 · 센서 표시 · 라벨 · 정보 카드</td>
+<td>3D 화면</td>
+<td>규칙 밖 메시(회색 덩어리) 검토 완료, 스크린샷 확인</td>
+<td>20</td>
+</tr>
+<tr>
+<td>6. 설비 동작 모델</td>
+<td>플랜트 + 소프트 PLC(래더 이식) + 통신</td>
+<td><code>sim/</code></td>
+<td>회귀 시나리오 통과 (정상 흐름 · 센서 단선 · 통신 단선 · 비상정지 → 복귀 …)</td>
+<td>21</td>
+</tr>
+<tr>
+<td>7. 정합성 검증</td>
+<td>배치 ↔ 래더 조건 계산, 안 맞으면 기록</td>
+<td>설계 확인 사항</td>
+<td>시나리오 통과 + 모든 조정에 근거 기록</td>
+<td>21</td>
+</tr>
+<tr>
+<td>8. 레지스터 맵 ◆</td>
+<td>공개할 값 결정 → JSON → 주소표·데이터셋</td>
+<td><code>register_map.json</code> · <code>REGMAP.md</code></td>
+<td><code>regmap check</code> 통과, PLC 담당자 검토</td>
+<td>23</td>
+</tr>
+<tr>
+<td>9. 트윈 서버 · 모듈</td>
+<td>sim 서버 + Digital Twin 모듈 + Docker</td>
+<td>동작하는 SCADA + 트윈</td>
+<td><code>regmap verify</code> 값 일치 · <code>twin_check</code> 통과</td>
+<td>22 · 18</td>
+</tr>
+<tr>
+<td>10. 리허설 → 실설비</td>
+<td>PLC 자리에 에뮬레이터 → 실제 PLC</td>
+<td>운영 트윈</td>
+<td>섀도 불일치 목록이 비어 있음, 명령 왕복</td>
+<td>22 · 24</td>
+</tr>
+</tbody>
+</table></div>
+<div class="admonition tip">
+<p class="admonition-title">기본 트윈부터 붙여도 됩니다</p>
+<p>6단계(동작 모델) 전에도 FieldMon 연동은 시작할 수 있습니다. CAD 3D(1~5단계)에 바인딩(19장)만 걸면 패턴 A 의 "CAD 형상 기본 트윈" 이 되고,
+동작 모델이 준비되면 같은 3D 를 트윈 서버 스냅샷으로 움직이게 바꿉니다.</p>
+</div>
+<h2 id="권장-구조">권장 구조</h2>
+<p>설비 트윈의 코드는 <strong>FieldMon 과 독립된 3D·시뮬레이션 앱</strong>으로 만들고, FieldMon 에는 얇은 어댑터 모듈로 넣습니다.
+단독 실행(개발·교육)과 FieldMon 임베드가 같은 소스를 쓰고, 시뮬레이션 코어는 서버에서도 그대로 돕니다.</p>
+<pre><code>plant-twin/                     설비 트윈 앱 (프레임워크 무관, 단독 실행 가능)
+├── src/data/                   단일 원본 표 — parts.ts · io.ts · units.ts(장치 대장) · layout.ts · estimates.ts
+├── src/sim/                    설비 동작 모델 — three.js 의존 없음 (브라우저·Node·테스트에서 같은 코드)
+│   ├── plc.ts                  PLC 런타임 (비트·워드·OUT/SET/RST·P/N 엣지·TON)
+│   ├── program-*.ts            소프트 PLC — 래더를 렁 순서 그대로
+│   ├── plant.ts                플랜트 — 벨트·실린더·센서·워크피스·로봇·서보
+│   ├── comm.ts                 버스·교환 영역·하트비트
+│   ├── engine.ts               스캔 순서 (10ms 고정)
+│   ├── commands.ts             조작 = 명령 (화면은 상태를 직접 바꾸지 않는다)
+│   └── snapshot.ts             상태 직렬화·복원·보간 (트윈 서버 → 브라우저)
+├── src/three/                  3D — cad.ts(GLB·재질·이동부·센서 표시) · equipment.ts(절차적 보충) · world.ts
+├── src/ui/                     패널 · 정보 카드
+├── src/app.ts                  mountApp(host, { mode: 'local' | 'remote' }) → { dispose }
+├── src/assets/plant.glb        tools/twin-cad 결과 (커밋)
+└── scripts/sim-check.ts        회귀 시나리오
+twin-server/                    sim·plc 모드, Modbus TCP 서버/클라이언트, WebSocket — 같은 sim/ 코드를 import
+register_map.json               레지스터 맵 (FieldMon 데이터셋 · 트윈 서버 · PLC 주소표의 원본)
+fieldmon/frontend/src/twins/&lt;id&gt;/   어댑터 — TwinModule.mount(ctx) 가 mountApp 을 부른다 (22장)
+</code></pre>
+<h2 id="사례-link-분류기">사례 — LINK 분류기</h2>
+<p>이 표준이 나온 실제 프로젝트의 흐름입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>단계</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>자료</td>
+<td>통신 계통도(손그림), 파츠리스트 69품목, XG5000 변수표 280개(CP949), 카메라 Modbus 맵, 팀 결정 문서, 1차 분류기 STEP(72 MB)</td>
+</tr>
+<tr>
+<td>CAD</td>
+<td>노드 266 · 삼각형 76만 → 36만 · GLB 2.8 MB. 로봇 4·카메라 2·서보 2축·색상 분류함은 CAD 가 없어 절차적 모델 + 추정 배치</td>
+</tr>
+<tr>
+<td>대조</td>
+<td>센서·FRL·피팅·매니폴드가 BOM 과 다른 모델로 그려져 있음 → 형상은 CAD, 사양은 BOM 으로 정보 카드에 병기</td>
+</tr>
+<tr>
+<td>발견</td>
+<td>CAD 측정으로 설계 확인 사항 4건: 길이측정 센서3 위치로는 대형을 못 가림, 분기 센서가 스토퍼보다 58mm 상류라 래더 조건 변경 필요, 보조 테이블 필요, 매니폴드 연수 부족</td>
+</tr>
+<tr>
+<td>동작 모델</td>
+<td>PLC 2대(현장 PLC 유닛 16개 · 메인 PLC 유닛 6개), RS232C 교환 영역·하트비트, RS485 버스 시간(38400bps 바이트 수 계산), 회귀 시나리오 7개</td>
+</tr>
+<tr>
+<td>레지스터 맵</td>
+<td>16기기 × 20워드, 178포인트, 명령 레지스터 1개 → FieldMon 데이터셋 · 트윈 서버 · PLC 주소표 문서 생성</td>
+</tr>
+<tr>
+<td>서버 · 통합</td>
+<td>20Hz 스냅샷(약 15 KB), 기존 단독 3D 앱을 <code>mountApp</code> 으로 바꿔 Digital Twin 탭에 임베드, Docker 3서비스 + 실제 PLC·리허설 오버레이</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="흔한-함정">흔한 함정</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>함정</th>
+<th>결과</th>
+<th>막는 곳</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>값을 눈대중으로 정함</td>
+<td>래더가 돌지 않거나, 화면이 사실과 다름</td>
+<td>배치표 <code>[CAD]</code>/<code>[추정]</code> 태그 (20장)</td>
+</tr>
+<tr>
+<td>CAD 와 BOM 중 한쪽만 믿음</td>
+<td>잘못된 사양 표시 / 형상 누락</td>
+<td>CAD↔BOM 대조표 (20장)</td>
+</tr>
+<tr>
+<td>시뮬레이션을 맞추려고 래더를 고침</td>
+<td>트윈이 실제 PLC 와 다른 논리로 돈다</td>
+<td>래더 이식 규칙 · 정합성 검증 (21장)</td>
+</tr>
+<tr>
+<td>주소를 두 곳에 손으로 적음</td>
+<td>SCADA·트윈·PLC 가 서로 다른 값을 읽음</td>
+<td>레지스터 맵 단일 원본 · <code>regmap verify</code> (23장)</td>
+</tr>
+<tr>
+<td>화면을 보지 않고 완료</td>
+<td>뒤집힌 모델, 회색 덩어리, 엉뚱한 축</td>
+<td>스크린샷 · <code>twin_check</code> (24장)</td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-quickstart.html"><small>이전</small>16. 트윈 Quick Start</a><a class="next" href="twin-contract.html"><small>다음</small>18. 트윈 모듈 규격</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#완성된-설비-트윈의-구성">완성된 설비 트윈의 구성</a></li><li><a href="#입력-자료">입력 자료</a></li><li><a href="#단일-원본-표">단일 원본 표</a></li><li><a href="#단계와-통과-조건">단계와 통과 조건</a></li><li><a href="#권장-구조">권장 구조</a></li><li><a href="#사례-link-분류기">사례 — LINK 분류기</a></li><li><a href="#흔한-함정">흔한 함정</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

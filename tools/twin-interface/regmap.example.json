@@ -1,0 +1,69 @@
+{
+  "title": "예제 라인 레지스터 맵",
+  "version": "0.1",
+  "purpose": "메인 PLC 가 이더넷 모듈(Modbus TCP 서버)로 공개하는 영역. fieldmon 데이터셋 · 트윈 서버 · PLC 프로그램이 모두 이 표를 쓴다.",
+  "plc_base": "D03000",
+  "block_size": 20,
+  "transport": {
+    "protocol": "Modbus TCP",
+    "port": 502,
+    "functions": "읽기 FC03 · 쓰기 FC06/FC16",
+    "byte_order": "ABCD (워드 빅 엔디언)",
+    "unit_id": "fieldmon 은 국번을 Unit ID 로 보낸다 — 주소가 겹치지 않으므로 PLC 가 무시해도 된다"
+  },
+  "command": {
+    "addr": 900,
+    "plc": "D03900",
+    "slave": 1,
+    "codes": { "1": "시작", "2": "정지", "3": "알람 리셋" }
+  },
+  "devices": [
+    {
+      "slave": 1, "start": 0, "name": "메인 PLC", "desc": "상태·실적 — PLC 자체 값", "pos": [0, 0],
+      "points": [
+        { "r": 0, "name": "운전", "src": "plc.flags", "bit": 0 },
+        { "r": 0, "name": "비상정지", "src": "plc.flags", "bit": 1, "max": 0.5 },
+        { "r": 0, "name": "중알람", "src": "plc.flags", "bit": 2, "max": 0.5 },
+        { "r": 1, "name": "알람코드", "src": "plc.alarm", "max": 0 },
+        { "r": 2, "name": "투입 수", "src": "plc.cnt.in", "unit": "개" },
+        { "r": 3, "name": "양품 수", "src": "plc.cnt.ok", "unit": "개" },
+        { "r": 4, "name": "불량 수", "src": "plc.cnt.ng", "unit": "개" },
+        { "r": 5, "name": "하트비트", "src": "plc.hb", "note": "매 스캔 +1 — 멈추면 통신 정지로 판단" }
+      ]
+    },
+    {
+      "slave": 2, "start": 20, "name": "입력 I/O", "desc": "센서·리드스위치 — 입력 이미지 워드", "pos": [4, 0],
+      "points": [
+        { "r": 0, "name": "투입 센서", "src": "io.i0", "bit": 0 },
+        { "r": 0, "name": "분기 센서", "src": "io.i0", "bit": 1 },
+        { "r": 0, "name": "CY1 전진", "src": "io.i0", "bit": 2 },
+        { "r": 0, "name": "CY1 후진", "src": "io.i0", "bit": 3 }
+      ]
+    },
+    {
+      "slave": 3, "start": 40, "name": "출력 I/O", "desc": "밸브 코일·모터 — 출력 이미지 워드", "pos": [8, 0],
+      "points": [
+        { "r": 0, "name": "컨베이어 운전", "src": "io.o0", "bit": 0 },
+        { "r": 0, "name": "SOL1 CY1", "src": "io.o0", "bit": 1 }
+      ]
+    },
+    {
+      "slave": 4, "start": 60, "name": "로봇1", "desc": "RS485 로 읽은 로봇 상태", "pos": [0, 4],
+      "vars": { "n": 0 }, "points": "robot"
+    },
+    {
+      "slave": 5, "start": 80, "name": "로봇2", "desc": "RS485 로 읽은 로봇 상태", "pos": [4, 4],
+      "vars": { "n": 1 }, "points": "robot"
+    }
+  ],
+  "templates": {
+    "robot": [
+      { "r": 0, "name": "상태", "src": "rob.{n}.st", "note": "1 유휴 · 2 이동 · 3 에러", "max": 2.5 },
+      { "r": 1, "name": "흡착", "src": "rob.{n}.pump" },
+      { "r": 2, "name": "팁 X", "src": "rob.{n}.x", "type": "i16", "unit": "mm" },
+      { "r": 3, "name": "팁 Y", "src": "rob.{n}.y", "type": "i16", "unit": "mm" },
+      { "r": 4, "name": "팁 Z", "src": "rob.{n}.z", "type": "i16", "unit": "mm" },
+      { "r": 5, "name": "모터 온도", "src": "rob.{n}.temp10", "type": "i16", "scale": 0.1, "unit": "℃", "max": 70 }
+    ]
+  }
+}

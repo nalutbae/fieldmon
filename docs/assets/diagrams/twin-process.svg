@@ -1,0 +1,69 @@
+<svg viewBox="0 0 900 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="설비 트윈 자료 흐름: CAD·파츠리스트·I/O 표·PLC 프로그램·통신 계통도가 노드 대장, 장치 대장, 배치표, 레지스터 맵이라는 단일 원본 표로 모이고, 거기서 3D, 설비 동작 모델, 트윈 서버, FieldMon 데이터셋, PLC 주소표가 만들어진다">
+  <defs>
+    <marker id="tr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tr-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="105" y="22" text-anchor="middle" class="d-title">입력 자료</text>
+  <text x="340" y="22" text-anchor="middle" class="d-title">단일 원본 표</text>
+  <text x="700" y="22" text-anchor="middle" class="d-title">만들어지는 것</text>
+
+  <rect x="20" y="40" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="63" text-anchor="middle" class="d-text">CAD (STEP)</text>
+  <text x="105" y="82" text-anchor="middle" class="d-muted">형상·배치의 정본</text>
+  <rect x="20" y="108" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="131" text-anchor="middle" class="d-text">파츠리스트 (xlsx)</text>
+  <text x="105" y="150" text-anchor="middle" class="d-muted">사양·수량의 정본</text>
+  <rect x="20" y="176" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="199" text-anchor="middle" class="d-text">I/O 표 · 결선도</text>
+  <text x="105" y="218" text-anchor="middle" class="d-muted">주소·접점</text>
+  <rect x="20" y="258" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="281" text-anchor="middle" class="d-text">PLC 프로그램</text>
+  <text x="105" y="300" text-anchor="middle" class="d-muted">래더 · 플로우 · 에러표</text>
+  <rect x="20" y="326" width="170" height="54" rx="9" class="d-box"/>
+  <text x="105" y="349" text-anchor="middle" class="d-text">통신 계통도 · 장비 맵</text>
+  <text x="105" y="368" text-anchor="middle" class="d-muted">버스·국번·레지스터</text>
+
+  <rect x="250" y="40" width="180" height="62" rx="9" class="d-box"/>
+  <text x="340" y="64" text-anchor="middle" class="d-text">노드 대장 · 대조표</text>
+  <text x="340" y="86" text-anchor="middle" class="d-mono">tools/twin-cad</text>
+  <rect x="250" y="130" width="180" height="70" rx="9" class="d-accent"/>
+  <text x="340" y="158" text-anchor="middle" class="d-title">장치 대장</text>
+  <text x="340" y="180" text-anchor="middle" class="d-muted">CAD 노드·BOM·I/O·동작·국번</text>
+  <rect x="250" y="216" width="180" height="50" rx="9" class="d-box"/>
+  <text x="340" y="238" text-anchor="middle" class="d-text">배치표 · 추정 목록</text>
+  <text x="340" y="256" text-anchor="middle" class="d-muted">[CAD] 실측 / [추정]</text>
+  <rect x="250" y="316" width="180" height="70" rx="9" class="d-accent"/>
+  <text x="340" y="344" text-anchor="middle" class="d-title">레지스터 맵 JSON</text>
+  <text x="340" y="366" text-anchor="middle" class="d-muted">FieldMon 과의 약속</text>
+
+  <rect x="520" y="40" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="63" text-anchor="middle" class="d-text">3D — GLB + 재질 규칙·이동부·센서 표시</text>
+  <text x="700" y="82" text-anchor="middle" class="d-mono">20장 · runtime/cad.ts</text>
+  <rect x="520" y="110" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="133" text-anchor="middle" class="d-text">설비 동작 모델 — 플랜트 + 소프트 PLC</text>
+  <text x="700" y="152" text-anchor="middle" class="d-mono">21장 · 회귀 시나리오</text>
+  <rect x="520" y="190" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="213" text-anchor="middle" class="d-text">트윈 서버 — sim(가상 운전) · plc(섀도)</text>
+  <text x="700" y="232" text-anchor="middle" class="d-mono">22장 · Modbus TCP · WS 스냅샷</text>
+  <rect x="520" y="270" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="293" text-anchor="middle" class="d-text">FieldMon 데이터셋 · 폴링 · Digital Twin 모듈</text>
+  <text x="700" y="312" text-anchor="middle" class="d-mono">23장 · regmap dataset / apply / verify</text>
+  <rect x="520" y="340" width="360" height="54" rx="9" class="d-box"/>
+  <text x="700" y="363" text-anchor="middle" class="d-text">PLC 주소표 → 실제 PLC 프로그램</text>
+  <text x="700" y="382" text-anchor="middle" class="d-mono">regmap doc</text>
+
+  <path d="M190 67 L248 67" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 135 L248 90" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M340 102 L340 128" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 203 L248 180" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 353 L248 351" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M190 290 L492 290 L492 142 L518 142" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M430 150 L518 70" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 165 L518 132" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 240 L486 240 L486 152 L518 152" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M440 200 L440 314" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M700 164 L700 188" class="d-line" marker-end="url(#tr-ah)"/>
+  <path d="M430 330 L518 222" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 350 L518 300" class="d-flow" marker-end="url(#tr-ahc)"/>
+  <path d="M430 370 L518 367" class="d-flow" marker-end="url(#tr-ahc)"/>
+</svg>

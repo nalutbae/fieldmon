@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>22. 트윈 서버 패턴 — 시뮬레이션과 실제 PLC 섀도 — FieldMon 사용설명서</title>
+<meta name="description" content="물건 흐름·시퀀스를 재현하는 트윈 서버 — 레지스터 맵 단일 약속, sim/plc 두 모드, 스냅샷 프로토콜, 클라이언트 모듈, 배포와 리허설">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html" class="active" aria-current="page">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="22-트윈-서버-패턴-시뮬레이션과-실제-plc-섀도">22. 트윈 서버 패턴 — 시뮬레이션과 실제 PLC 섀도</h1>
+<p>패턴 B 는 브라우저 밖의 <strong>트윈 서버</strong> 가 설비 상태를 만들고(시뮬레이션) 또는 실제 PLC 를 읽어(섀도) 스냅샷을 보내는 구조입니다.
+LINK 분류기 SCADA(16기기 · 178포인트 · 로봇 4대 · 서보 2축)에 적용한 구조를 일반화했습니다.</p>
+<h2 id="언제-필요한가">언제 필요한가</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>요구</th>
+<th>패턴 A 로 되나</th>
+<th>이유</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>물건 하나하나의 흐름·정체(색·판정)를 보여 준다</td>
+<td>아니오</td>
+<td>텔레메트리는 "현재값" 이지 "누가 어디 있는지" 가 아니다</td>
+</tr>
+<tr>
+<td>300ms 보다 빠른 동작 순서 (실린더·로봇 시퀀스)</td>
+<td>아니오</td>
+<td>스냅샷 주기보다 빠른 변화는 사라진다</td>
+</tr>
+<tr>
+<td>설비 완성 전에 PLC 프로그램과 화면을 함께 시운전</td>
+<td>아니오</td>
+<td>값을 흉내 내는 시뮬레이터가 아니라 PLC 논리를 돌려야 한다</td>
+</tr>
+<tr>
+<td>회전·수위·온도·램프 같은 상태 표시</td>
+<td><strong>예</strong></td>
+<td>패턴 A 가 더 단순하다</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="구조">구조</h2>
+<figure class="diagram">
+<svg viewBox="0 0 900 450" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="디지털 트윈의 두 가지 패턴: 패턴 A 는 fieldmon 백엔드의 텔레메트리 스냅샷으로 트윈 모듈을 움직이고, 패턴 B 는 별도 트윈 서버(시뮬레이션 또는 실제 PLC 섀도)의 스냅샷으로 움직인다. 두 서버는 같은 레지스터 맵을 쓴다">
+  <defs>
+    <marker id="tp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow"/></marker>
+    <marker id="tp-ahc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="d-arrow-accent"/></marker>
+  </defs>
+  <text x="110" y="34" text-anchor="middle" class="d-title">현장</text>
+  <text x="420" y="34" text-anchor="middle" class="d-title">서버</text>
+  <text x="742" y="34" text-anchor="middle" class="d-title">브라우저 · Digital Twin 탭</text>
+  <rect x="20" y="150" width="180" height="120" rx="10" class="d-box"/>
+  <text x="110" y="190" text-anchor="middle" class="d-text">PLC · 계측 기기</text>
+  <text x="110" y="214" text-anchor="middle" class="d-muted">Modbus RTU / TCP</text>
+  <text x="110" y="246" text-anchor="middle" class="d-muted">(설비 전: 트윈 서버가</text>
+  <text x="110" y="262" text-anchor="middle" class="d-muted">PLC 를 흉내)</text>
+  <rect x="300" y="56" width="240" height="104" rx="10" class="d-box"/>
+  <text x="420" y="88" text-anchor="middle" class="d-text">fieldmon 백엔드</text>
+  <text x="420" y="112" text-anchor="middle" class="d-muted">폴링 · 해석 · 태그 · 알람 · 이력</text>
+  <text x="420" y="138" text-anchor="middle" class="d-mono">/api · /ws/telemetry</text>
+  <rect x="320" y="194" width="200" height="58" rx="10" class="d-accent"/>
+  <text x="420" y="219" text-anchor="middle" class="d-text">레지스터 맵 (JSON)</text>
+  <text x="420" y="240" text-anchor="middle" class="d-muted">하나의 약속 — 모두가 같은 표</text>
+  <rect x="300" y="290" width="240" height="116" rx="10" class="d-box"/>
+  <text x="420" y="320" text-anchor="middle" class="d-text">트윈 서버 (패턴 B 만)</text>
+  <text x="420" y="344" text-anchor="middle" class="d-muted">sim: 소프트 PLC + 설비 모델</text>
+  <text x="420" y="364" text-anchor="middle" class="d-muted">plc: 실제 PLC 를 읽는 섀도</text>
+  <text x="420" y="390" text-anchor="middle" class="d-mono">/sim/ws · 20Hz 스냅샷</text>
+  <rect x="600" y="50" width="285" height="380" rx="14" class="d-line" style="stroke-dasharray:5 5"/>
+  <rect x="620" y="70" width="245" height="72" rx="10" class="d-accent"/>
+  <text x="742" y="98" text-anchor="middle" class="d-text">TwinContext (ctx)</text>
+  <text x="742" y="122" text-anchor="middle" class="d-mono">sample · onData · selectDevice</text>
+  <rect x="620" y="172" width="245" height="84" rx="10" class="d-box"/>
+  <text x="742" y="202" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 A</text>
+  <text x="742" y="226" text-anchor="middle" class="d-muted">bind() 바인딩표 → three.js</text>
+  <text x="742" y="245" text-anchor="middle" class="d-mono">예: factory-line</text>
+  <rect x="620" y="296" width="245" height="110" rx="10" class="d-box"/>
+  <text x="742" y="326" text-anchor="middle" class="d-text">트윈 모듈 — 패턴 B</text>
+  <text x="742" y="350" text-anchor="middle" class="d-muted">서버 스냅샷 보간 → three.js</text>
+  <text x="742" y="370" text-anchor="middle" class="d-muted">+ ctx 로 SCADA 값·선택 공유</text>
+  <text x="742" y="394" text-anchor="middle" class="d-mono">예: LINK 분류기</text>
+  <path d="M200 180 L300 112" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="222" y="132" class="d-mono">폴링</text>
+  <path d="M300 136 L200 204" class="d-line" style="stroke-dasharray:4 4" marker-end="url(#tp-ah)"/>
+  <text x="230" y="214" class="d-mono">명령 (선택)</text>
+  <path d="M200 250 L300 330" class="d-line" marker-end="url(#tp-ah)"/>
+  <text x="110" y="298" text-anchor="middle" class="d-mono">plc 모드 · 100ms 폴링</text>
+  <path d="M420 160 L420 194" class="d-line" style="stroke-dasharray:3 4"/>
+  <path d="M420 252 L420 290" class="d-line" style="stroke-dasharray:3 4"/>
+  <path d="M540 104 L618 104" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="94" text-anchor="middle" class="d-mono">WS 300ms</text>
+  <path d="M742 142 L742 170" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <path d="M540 350 L618 350" class="d-flow" marker-end="url(#tp-ahc)"/>
+  <text x="568" y="340" text-anchor="middle" class="d-mono">WS 20Hz</text>
+  <path d="M865 112 L878 112 L878 352 L867 352" class="d-line" marker-end="url(#tp-ah)"/>
+</svg>
+</figure>
+
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>구성</th>
+<th>역할</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>트윈 서버</td>
+<td><strong>sim 모드</strong>: 소프트 PLC + 설비 모델로 가상 운전, PLC 의 이더넷 모듈처럼 Modbus TCP 서버를 연다. <strong>plc 모드</strong>: 실제 PLC 를 폴링해 트윈(섀도)을 움직인다. 어느 모드든 WebSocket 으로 스냅샷을 보낸다</td>
+</tr>
+<tr>
+<td>fieldmon 백엔드</td>
+<td>같은 레지스터 맵으로 <strong>sim 모드의 트윈 서버</strong> 또는 <strong>실제 PLC</strong> 를 폴링 — SCADA 는 어느 쪽이든 실제 PLC 처럼 읽는다</td>
+</tr>
+<tr>
+<td>트윈 모듈 (<code>kind: 'server'</code>)</td>
+<td>서버 스냅샷을 보간해 그리고, <code>ctx</code> 로 SCADA 값·선택·머리를 공유한다</td>
+</tr>
+<tr>
+<td>레지스터 맵 (JSON)</td>
+<td>위 셋과 PLC 프로그램이 함께 쓰는 <strong>단일 약속</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>핵심은 <strong>시뮬레이션과 실제가 같은 경로를 쓴다</strong>는 점입니다. 설비가 완성되면 "트윈 서버가 흉내 내던 PLC 자리" 에 실제 PLC 가 들어갈 뿐, 화면·SCADA·주소표는 그대로입니다.</p>
+<h2 id="레지스터-맵과-서버">레지스터 맵과 서버</h2>
+<p>트윈 서버·FieldMon·PLC 프로그램은 <strong>레지스터 맵 JSON 하나</strong>를 함께 씁니다. 맵의 형식·설계 규칙·검증 도구는 <a href="twin-interface.html">23장</a>에 있고,
+서버 쪽에서 지킬 것은 세 가지입니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>할 일</th>
+<th>방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>같은 JSON 을 읽는다</td>
+<td>서버 빌드에 맵 파일을 그대로 포함 (<code>import map from '…/register_map.json'</code>) — 복사본을 두지 않는다</td>
+</tr>
+<tr>
+<td>sim 모드: 모든 <code>src</code> 를 채운다</td>
+<td><code>src</code> 키마다 값을 꺼내는 함수 표(<code>{ 'plc.flags': s =&gt; bits(...), 'rob.0.x': s =&gt; ... }</code>) — <strong>서버 시작 시 맵의 모든 <code>src</code> 가 구현됐는지 검사</strong>하고 빠지면 시작하지 않는다</td>
+</tr>
+<tr>
+<td>plc 모드: 맵으로 해석한다</td>
+<td>읽은 레지스터를 맵의 <code>type</code>·<code>scale</code>·<code>bit</code> 로 해석해 트윈에 반영 — FieldMon 과 같은 규칙 (<code>regmap verify</code> 로 대조)</td>
+</tr>
+</tbody>
+</table></div>
+<p>sim 모드의 값은 <strong>실제 설비에서 그 값이 오는 경로</strong>를 따라 꺼냅니다. 예를 들어 현장 PLC 값이 메인 PLC 를 거쳐 공개되는 구조라면, 시뮬레이션 안에서도 메인 PLC 가 가진 사본에서 꺼냅니다 —
+그래야 PLC 간 링크가 끊겼을 때 SCADA 값이 실제처럼 멈춥니다.</p>
+<h2 id="두-가지-모드">두 가지 모드</h2>
+<h3 id="sim-가상-운전">sim — 가상 운전</h3>
+<ul>
+<li>소프트 PLC(설비 PLC 프로그램을 코드로 옮긴 것)와 설비 모델(벨트·실린더·센서·로봇)을 10ms 고정 스텝으로 돌립니다.</li>
+<li>레지스터 맵대로 값을 채워 <strong>Modbus TCP 서버</strong> 로 공개합니다 — PLC 이더넷 모듈 역할. fieldmon 은 이것을 실제 PLC 처럼 폴링합니다.</li>
+<li>통신 경로도 흉내 냅니다. 예: 현장 PLC 값이 상위 PLC 를 거쳐 공개되는 구조라면, 그 링크가 끊겼을 때 SCADA 값이 멈추는 것까지 재현합니다.</li>
+<li>"가상 작업자"(자동 시작·투입·비우기) 옵션을 두면 데모와 장시간 시험이 쉬워집니다.</li>
+</ul>
+<h3 id="plc-실제-plc-섀도">plc — 실제 PLC 섀도</h3>
+<p>실제 PLC 를 100ms 정도로 폴링(읽기 영역을 125워드 단위로 나눠 FC03)하고 트윈을 움직입니다. 소프트 PLC 는 돌리지 않습니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>종류</th>
+<th>방법</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>그대로 반영</td>
+<td>I/O 이미지, 상태·알람·실적, 로봇 좌표·흡착, 서보 위치, 계측값</td>
+</tr>
+<tr>
+<td>설비 모델로 재현</td>
+<td>물건 흐름 — <strong>실제 출력 코일</strong> 로 벨트·스토퍼·푸셔 모델을 구동</td>
+</tr>
+<tr>
+<td>센서로 보정</td>
+<td>리드스위치 ↔ 실린더 위치, 박스·트레이 센서 ↔ 물건 유무, PLC 기록(FIFO 길이 등) ↔ 모델</td>
+</tr>
+<tr>
+<td>불일치 보고</td>
+<td>트윈 센서 ≠ 실제 센서가 0.6초 넘게 계속되면 목록에 올린다 → 배선·맵 점검 도구가 된다</td>
+</tr>
+</tbody>
+</table></div>
+<p>명령(시작·정지 등)은 섀도 모드에서 <strong>명령 레지스터 쓰기</strong> 로 실제 PLC 에 전달하고, 블록 투입·고장 주입 같은 시뮬레이션 전용 조작은 잠급니다.</p>
+<h2 id="스냅샷-프로토콜">스냅샷 프로토콜</h2>
+<p>브라우저 ↔ 트윈 서버는 같은 오리진의 WebSocket(예: <code>/sim/ws</code>)으로 JSON 을 주고받습니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>방향</th>
+<th>메시지</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>서버 →</td>
+<td><code>{ t: 'hello', info }</code></td>
+<td>버전·모드(sim/plc)·주기</td>
+</tr>
+<tr>
+<td>서버 →</td>
+<td><code>{ t: 'snap', s }</code></td>
+<td>상태 스냅샷 — 10~30Hz (LINK: 20Hz, 약 15 KB)</td>
+</tr>
+<tr>
+<td>→ 서버</td>
+<td><code>{ t: 'cmd', id, op, args }</code></td>
+<td>조작 명령</td>
+</tr>
+<tr>
+<td>서버 →</td>
+<td><code>{ t: 'ack', id, err }</code></td>
+<td>명령 결과 (<code>err</code> 가 없으면 성공)</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>스냅샷은 "그리기에 필요한 것만"</strong> — 물건 목록은 <code>[id, x, y, z, 색, 크기]</code> 같은 튜플 배열로, 로그는 바뀔 때만 싣습니다.</li>
+<li><strong>보간</strong>: 클라이언트는 스냅샷을 버퍼에 쌓고 <strong>100ms 늦게</strong> 재생하며 두 스냅샷 사이를 보간합니다 (물건 위치·로봇 좌표·실린더·서보). 받은 값 사이만 보간하고 앞질러 예측하지 않습니다.</li>
+<li><strong>명령</strong>: <code>id</code> 로 응답을 짝짓고 5초 안에 <code>ack</code> 가 없으면 실패로 처리합니다.</li>
+<li><strong>재연결</strong>: 끊기면 지수 백오프로 다시 붙고, 머리 칩을 <code>연결 끊김</code> 으로 바꿉니다. 끊긴 동안 트윈은 멈춘 상태로 회색 표시합니다.</li>
+</ul>
+<h2 id="클라이언트-모듈-뼈대">클라이언트 모듈 뼈대</h2>
+<pre><code class="language-ts">const twin: TwinModule = {
+  id: 'my-line', title: '우리 라인', version: '1.0.0', kind: 'server', contract: 1,
+  async mount(ctx) {
+    const stage = createStage(ctx.host, { camera: [6, 5, 7] })
+    const world = buildWorld(stage)                          // 모델 배치 (20장)
+    const url = new URL('/sim/ws', location.href)            // 같은 오리진 — 주소 하드코딩 금지
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+
+    const buffer: Snap[] = []
+    let ws: WebSocket | null = null
+    let retry = 1000
+    const connect = () =&gt; {
+      if (ctx.signal.aborted) return
+      ws = new WebSocket(url)
+      ws.onopen = () =&gt; { retry = 1000; chips('연결', 'green') }
+      ws.onmessage = (e) =&gt; {
+        const m = JSON.parse(e.data)
+        if (m.t === 'snap') { buffer.push({ at: performance.now(), s: m.s }); if (buffer.length &gt; 30) buffer.shift() }
+      }
+      ws.onclose = () =&gt; { chips('끊김', 'red'); if (!ctx.signal.aborted) setTimeout(connect, (retry = Math.min(retry * 1.8, 15000))) }
+    }
+    const chips = (v: string, tone: TwinTone) =&gt; ctx.setChips([{ id: 'server', label: '트윈 서버', value: v, tone }])
+    ctx.signal.addEventListener('abort', () =&gt; ws?.close())
+    connect()
+
+    stage.onFrame(() =&gt; {
+      const t = performance.now() - 100                       // 100ms 늦게 재생
+      const [a, b] = bracket(buffer, t)                       // t 를 감싸는 두 스냅샷
+      if (a &amp;&amp; b) world.apply(a.s, b.s, (t - a.at) / (b.at - a.at))
+    })
+    stage.onClick((hit) =&gt; ctx.selectDevice(deviceIdFor(hit?.key, ctx)))   // 3D 장치 키 → fieldmon 기기
+
+    return { dispose: () =&gt; stage.dispose(), focusDevice: (id) =&gt; world.focus(keyFor(id, ctx)) }
+  },
+}
+</code></pre>
+<ul>
+<li>3D 장치와 fieldmon 기기는 <strong>장치 키 ↔ 국번 표</strong> 로 잇습니다 (<code>{ R1: 7, R2: 8, conveyor: 3 }</code>). 정보 카드에 <code>ctx.sample()</code> 로 SCADA 값을 함께 보여 주면, 운전원이 "트윈 값" 과 "SCADA 가 읽은 값" 을 한 화면에서 대조할 수 있습니다.</li>
+<li>기존 단독 3D 앱을 넣는 경우에는 그 앱을 <code>mountApp(host, options) → { dispose }</code> 형태로 바꾸고 모듈의 <code>mount</code> 가 그것을 부르게 합니다 (<a href="twin-deploy.html#기존-3d-앱을-넣을-때">24장</a>).</li>
+</ul>
+<h3 id="기존-3d-앱을-감싸는-어댑터">기존 3D 앱을 감싸는 어댑터</h3>
+<p>설비 트윈 앱을 단독 실행용으로 따로 만들었다면(17장의 권장 구조), FieldMon 모듈은 얇은 어댑터입니다.
+앱은 <code>mountApp(host, options)</code> 로 원격 모드(서버 스냅샷)로 뜨고, 모듈은 선택·SCADA 값·머리 칩만 이어 줍니다.</p>
+<pre><code class="language-ts">import { mountApp } from '@plant3d/app'                     // Vite 별칭으로 앱 소스를 그대로 빌드에 포함 (24장)
+import type { TwinModule } from '../types'
+
+/** 3D 장치 키 ↔ FieldMon 국번 — 장치 대장의 fieldmon.slave 에서 만든다 */
+const KEY_TO_SLAVE: Record&lt;string, number&gt; = { xbc: 1, xbm: 2, conv1: 3, R1: 7, R2: 8 }
+
+const twin: TwinModule = {
+  id: 'my-line', title: '우리 라인', version: '1.0.0', kind: 'server', contract: 1,
+  mount(ctx) {
+    const app = mountApp(ctx.host, {
+      mode: 'remote',                                         // 서버 스냅샷으로 움직인다 (같은 오리진 /sim/ws)
+      embedded: true,
+      onSelect: (key) =&gt; {                                    // 3D 클릭 → FieldMon 선택
+        const slave = key ? KEY_TO_SLAVE[key] : undefined
+        ctx.selectDevice(slave ? ctx.device(slave)?.id ?? null : null)
+      },
+      infoExtra: (key) =&gt; scadaTable(ctx, KEY_TO_SLAVE[key]), // 정보 카드에 FieldMon 이 폴링한 값 (ctx.sample)
+    })
+    const timer = setInterval(() =&gt; {                         // 서버 연결·모드를 머리 칩으로
+      const r = app.remote
+      ctx.setChips([
+        { id: 'server', label: '트윈 서버', value: r?.status === 'open' ? '연결' : '끊김', tone: r?.status === 'open' ? 'green' : 'red' },
+        { id: 'src', label: '데이터', value: r?.sim.source === 'plc' ? '실제 PLC' : '시뮬레이션', tone: 'violet' },
+      ])
+    }, 500)
+    return {
+      dispose: () =&gt; { clearInterval(timer); app.dispose() },
+      focusDevice: (id) =&gt; {                                  // 외부 선택 → 3D 강조
+        const d = ctx.data().devices.find((x) =&gt; x.id === id)
+        const key = Object.keys(KEY_TO_SLAVE).find((k) =&gt; KEY_TO_SLAVE[k] === d?.slave_address)
+        if (key) app.select(key)
+      },
+    }
+  },
+}
+export default twin
+</code></pre>
+<p>이 구조라면 앱 쪽 화면(운전·시퀀스·I/O 탭, HMI 패널)은 그대로 쓰고, FieldMon 의 선택·알람·태그와 한 화면에서 이어집니다.</p>
+<h2 id="명령-경로">명령 경로</h2>
+<pre><code>트윈 버튼 ─(확인 창)→ ctx.write(국번, 명령주소, 코드) → fieldmon /api/io/write → Modbus FC06 → PLC
+                                                              (sim 모드: 트윈 서버의 Modbus 서버)
+PLC: 매 스캔 명령 레지스터 ≠ 0 → HMI 버튼과 같은 루틴 실행 → 0 으로 되돌림 → 처리 코드를 2초간 메아리
+</code></pre>
+<ul>
+<li>명령은 <strong>코드 쓰기</strong> 하나로 통일합니다 (비트 여러 개를 직접 쓰지 않는다). PLC 가 받은 뒤 0 으로 되돌리므로 SCADA 는 0 이 된 것으로 수신을 확인합니다.</li>
+<li>안전 조건(비상정지·수동 모드 중 시작 무시 등)은 PLC 가 판단합니다.</li>
+</ul>
+<h2 id="배포-구성">배포 구성</h2>
+<p>Docker Compose 로 세 서비스를 묶고, 실제 설비 연동은 <strong>오버레이 파일</strong> 로 전환합니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>파일</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docker-compose.yml</code></td>
+<td><code>twin-server</code>(sim, Modbus :5020 공개) · <code>backend</code>(데이터셋 폴링 대상 = twin-server) · <code>frontend</code>(nginx: <code>/api</code> <code>/ws</code> → backend, <code>/sim</code> → twin-server)</td>
+</tr>
+<tr>
+<td><code>docker-compose.plc-test.yml</code></td>
+<td><strong>리허설</strong> — <code>plc-emulator</code>(sim 모드 트윈 서버)를 PLC 자리에 두고, twin-server 는 plc 모드로 그것을 읽고, backend 도 그것을 폴링</td>
+</tr>
+<tr>
+<td><code>docker-compose.plc.yml</code></td>
+<td><strong>실제 PLC</strong> — twin-server 는 plc 모드(<code>PLC_HOST</code>), backend 의 폴링 대상도 실제 PLC. 시뮬레이터 Modbus 포트는 닫는다</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">docker compose up -d --build                                                   # 가상 운전
+docker compose -f docker-compose.yml -f docker-compose.plc-test.yml up -d      # 실제 PLC 리허설
+PLC_HOST=192.168.0.10 docker compose -f docker-compose.yml -f docker-compose.plc.yml up -d   # 실제 설비
+</code></pre>
+<p>fieldmon 백엔드의 데이터셋 폴링 대상은 환경변수로 덮어쓰게 해 두면(예: <code>LINK_MODBUS_HOST</code> · <code>LINK_MODBUS_PORT</code>), 오버레이만 바꿔 전환할 수 있습니다.
+nginx 는 컨테이너가 다시 만들어져도 따라가도록 Docker DNS 를 요청마다 다시 찾게 설정합니다 (<a href="twin-deploy.html#docker-와-nginx">24장</a>).</p>
+<h2 id="검증">검증</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>시험</th>
+<th>방법</th>
+<th>통과 기준</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>소프트 PLC 회귀</td>
+<td>헤드리스 시나리오 (정상 흐름, 센서 단선, 통신 단선, 비상정지 → 복귀)</td>
+<td>시나리오별 기대 결과</td>
+</tr>
+<tr>
+<td>sim 모드 서버</td>
+<td>Modbus 로 맵 전체 읽기, 명령 쓰기 → 상태 변화, WS 스냅샷 수신</td>
+<td>모두 통과</td>
+</tr>
+<tr>
+<td>plc 모드 (섀도)</td>
+<td>가짜 PLC(sim) + 섀도(plc) 를 띄우고 20초 비교</td>
+<td>로봇·서보 오차가 폴링 지연 범위, 출력 코일 대부분 일치, 섀도에서 보낸 정지 → 가짜 PLC 정지</td>
+</tr>
+<tr>
+<td>리허설</td>
+<td><code>plc-test</code> 오버레이</td>
+<td>트윈 "실제 PLC 연동" · SCADA 16/16 · 명령 왕복</td>
+</tr>
+<tr>
+<td>실제 PLC</td>
+<td>Modbus 도구로 단독 읽기 → <code>plc</code> 오버레이</td>
+<td>하트비트 증가, 불일치 목록 비어 있음</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="사례-link-분류기">사례 — LINK 분류기</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>항목</th>
+<th>값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>설비</td>
+<td>컨베이어 2 · 로드셀 · 카메라 2 · 로봇 4 · 서보 2축 · 실린더 7 · PLC 2대 (현장 PLC ↔ 메인 PLC RS232C)</td>
+</tr>
+<tr>
+<td>레지스터 맵</td>
+<td>16기기 × 20워드, D03000~D03306 + 명령 D03900, 178포인트</td>
+</tr>
+<tr>
+<td>트윈 서버</td>
+<td>Node (TypeScript) — sim: 소프트 PLC 2대 + 설비 모델, Modbus :5020 / plc: 100ms 폴링 섀도</td>
+</tr>
+<tr>
+<td>스냅샷</td>
+<td>20Hz · 약 15 KB, 100ms 지연 보간</td>
+</tr>
+<tr>
+<td>화면</td>
+<td>기존 단독 3D 앱을 <code>mountApp</code> 으로 바꿔 Digital Twin 탭에 임베드, 정보 카드에 SCADA 포인트값</td>
+</tr>
+<tr>
+<td>배운 것</td>
+<td>맵을 한 파일로 둔 덕에 SCADA·트윈·PLC 문서가 어긋나지 않았다 / 섀도의 "불일치 목록" 이 배선 점검 도구가 된다 / 리허설 오버레이로 PLC 없이 실제 경로를 검증할 수 있다 / nginx 업스트림 IP 캐시로 오버레이 전환 후 502 — 동적 DNS 재조회로 해결</td>
+</tr>
+</tbody>
+</table></div>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-sim.html"><small>이전</small>21. 설비 동작 모델</a><a class="next" href="twin-interface.html"><small>다음</small>23. 통신 인터페이스</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#언제-필요한가">언제 필요한가</a></li><li><a href="#구조">구조</a></li><li><a href="#레지스터-맵과-서버">레지스터 맵과 서버</a></li><li><a href="#두-가지-모드">두 가지 모드</a><ul><li><a href="#sim-가상-운전">sim — 가상 운전</a></li><li><a href="#plc-실제-plc-섀도">plc — 실제 PLC 섀도</a></li></ul></li><li><a href="#스냅샷-프로토콜">스냅샷 프로토콜</a></li><li><a href="#클라이언트-모듈-뼈대">클라이언트 모듈 뼈대</a><ul><li><a href="#기존-3d-앱을-감싸는-어댑터">기존 3D 앱을 감싸는 어댑터</a></li></ul></li><li><a href="#명령-경로">명령 경로</a></li><li><a href="#배포-구성">배포 구성</a></li><li><a href="#검증">검증</a></li><li><a href="#사례-link-분류기">사례 — LINK 분류기</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

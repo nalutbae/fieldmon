@@ -1,0 +1,16 @@
+{
+  "name": "twin-cad",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "fieldmon 트윈용 CAD 도구 — STEP → GLB(meshopt) + 노드 대장, 파츠리스트(xlsx) 추출, CAD ↔ BOM 대조",
+  "scripts": {
+    "glb": "node build_glb.mjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0"
+  }
+}

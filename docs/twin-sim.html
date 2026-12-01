@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>21. 설비 동작 모델 — 플랜트 · 센서 · 소프트 PLC — FieldMon 사용설명서</title>
+<meta name="description" content="설비 트윈을 실제 PLC 와 같은 논리로 움직이는 방법 — 스캔 구조, PLC 런타임, 래더 이식 규칙, 플랜트 모델, 배치↔래더 정합성, 회귀 시나리오, 명령·스냅샷">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script>try{var t=localStorage.getItem('fm-doc-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="topbar">
+  <button class="menu-btn" type="button" aria-label="목차 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+  <a class="brand" href="index.html"><img src="assets/img/favicon.svg" alt="" width="24" height="24"><span>FieldMon <b>사용설명서</b></span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="설명서 검색 (/)" autocomplete="off" aria-label="설명서 검색">
+    <div id="search-results" class="search-results" role="listbox" hidden></div>
+  </div>
+  <a class="pdf-btn" href="download/FieldMon_UserManual_KO_v1.0.pdf" download>PDF 받기</a>
+  <button class="theme-btn" type="button" aria-label="밝게/어둡게 전환" title="밝게/어둡게 전환">◐</button>
+</header>
+<div class="layout">
+  <aside id="sidebar" class="sidebar">
+    <nav aria-label="설명서 목차">
+<ul>
+<li><a href="index.html">홈</a></li>
+</ul>
+<p class="nav-group">시작하기</p>
+<ul>
+<li><a href="overview.html">1. 소개</a></li>
+<li><a href="install.html">2. 설치와 실행</a></li>
+<li><a href="quickstart.html">3. 빠른 시작</a></li>
+</ul>
+<p class="nav-group">화면별 사용법</p>
+<ul>
+<li><a href="monitor.html">4. 라이브 모니터</a></li>
+<li><a href="devices.html">5. 기기·데이터 매퍼</a></li>
+<li><a href="relations.html">6. 관계 빌더</a></li>
+<li><a href="tags.html">7. 태그</a></li>
+<li><a href="alarms.html">8. 알람 액션</a></li>
+<li><a href="twin.html">9. 3D 디지털 트윈</a></li>
+<li><a href="settings.html">10. 통신 설정·DB 관리</a></li>
+</ul>
+<p class="nav-group">현장 적용</p>
+<ul>
+<li><a href="field-connection.html">11. 현장 장비 연결</a></li>
+<li><a href="operations.html">12. 운영과 유지보수</a></li>
+</ul>
+<p class="nav-group">참고</p>
+<ul>
+<li><a href="troubleshooting.html">13. 문제 해결</a></li>
+<li><a href="appendix.html">부록</a></li>
+</ul>
+<p class="nav-group">디지털 트윈 제작 (개발자)</p>
+<ul>
+<li><a href="twin-dev.html">15. 트윈 제작 개요</a></li>
+<li><a href="twin-quickstart.html">16. 트윈 Quick Start</a></li>
+<li><a href="twin-process.html">17. 설비 트윈 제작 과정</a></li>
+<li><a href="twin-contract.html">18. 트윈 모듈 규격</a></li>
+<li><a href="twin-binding.html">19. 바인딩·애니메이션</a></li>
+<li><a href="twin-cad.html">20. CAD·파츠리스트 모델</a></li>
+<li><a href="twin-sim.html" class="active" aria-current="page">21. 설비 동작 모델</a></li>
+<li><a href="twin-server.html">22. 트윈 서버 (패턴 B)</a></li>
+<li><a href="twin-interface.html">23. 통신 인터페이스</a></li>
+<li><a href="twin-deploy.html">24. 배포·실설비 전환</a></li>
+<li><a href="twin-ai-agent.html">25. AI 에이전트 가이드</a></li>
+</ul>
+    </nav>
+    <p class="version">FieldMon v1.0 · 문서 1.0<br>2026-12-01</p>
+  </aside>
+  <main id="main" class="content">
+    <article>
+<h1 id="21-설비-동작-모델-플랜트-센서-소프트-plc">21. 설비 동작 모델 — 플랜트 · 센서 · 소프트 PLC</h1>
+<p>물건이 흐르고, 스토퍼가 막고, 로봇이 집는 "과정" 을 보여 주려면 설비를 시뮬레이션해야 합니다.
+그 시뮬레이션이 <strong>실제 PLC 와 같은 논리</strong>로 돌아야 가상 시운전·PLC 프로그램 검증·교육에 쓸 수 있고, 나중에 실제 PLC 로 바꿨을 때 화면이 같은 뜻을 가집니다.</p>
+<h2 id="구조">구조</h2>
+<p>설비 동작 모델은 three.js 에 의존하지 않는 순수 TypeScript 입니다. 같은 코드가 브라우저(단독 실행), 트윈 서버(Node), 회귀 시험에서 돕니다.
+3D 는 이 상태를 <strong>읽기만</strong> 합니다.</p>
+<pre><code>고정 스캔 10 ms (시뮬레이션 시간) × 속도 배율
+ ① sense    플랜트 → PLC 입력: 센서 덮임, 리드스위치, 버튼(누름 0.25 s), 비상정지(유지), 아날로그(로드셀 …)
+ ② scan     PLC 프로그램(들) — 래더 이식 또는 유닛·스텝
+ ③ comm     버스·교환 영역 — RS485 폴링 시간, PLC 간 교환(RS232C·이더넷), 하트비트
+ ④ actuate  PLC 출력 → 플랜트 목표: 밸브 코일 → 실린더, 모터 → 벨트, 로봇·서보 명령
+ ⑤ step     플랜트 적분: 스트로크, 이송, 막힘, 밀기, 낙하, 로봇 팁·서보 축 이동
+</code></pre>
+<ul>
+<li><strong>고정 스텝</strong>: 화면 프레임과 무관하게 10 ms 단위로 진행합니다. 프레임 간격이 길면 여러 번 돌리고, 한 번에 최대 0.1 s 까지만 따라잡습니다(탭 복귀 시 폭주 방지).</li>
+<li><strong>결정성</strong>: 같은 입력이면 같은 결과. 난수는 시드 고정, 시간은 시뮬레이션 시간만 씁니다.</li>
+<li><strong>시험용 진행</strong>: <code>runFor(초)</code> · <code>runUntil(조건, 최대초)</code> 는 속도 배율과 무관하게 정확히 진행합니다. 속도 0 에서 <code>advance()</code> 를 부르면 아무 일도 안 일어납니다 (실제로 겪은 실수).</li>
+</ul>
+<h2 id="plc-런타임">PLC 런타임</h2>
+<p>소프트 PLC 는 실제 PLC 의 실행 의미를 흉내 내는 작은 런타임 위에서 돕니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>요소</th>
+<th>규칙</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>비트</td>
+<td>I/O 는 <strong>주소 원문</strong>(<code>P00007</code>) 또는 태그, 내부 릴레이는 주소(<code>M00024</code>). 장치 대장·I/O 표와 같은 문자열</td>
+</tr>
+<tr>
+<td>워드</td>
+<td><code>D00100</code> · 카운터 <code>C0009</code> · 타이머 <code>T0005</code></td>
+</tr>
+<tr>
+<td>OUT 코일</td>
+<td><code>out(addr, cond)</code> — <strong>매 스캔 반드시 호출</strong> (조건이 거짓이면 OFF)</td>
+</tr>
+<tr>
+<td>SET / RST</td>
+<td><code>set(addr)</code> · <code>rst(addr)</code> — 유지</td>
+</tr>
+<tr>
+<td>엣지</td>
+<td><code>P(id, v)</code> · <code>N(id, v)</code> — <strong>접점 인스턴스마다 id 를 따로</strong> (같은 입력이라도 렁이 다르면 <code>'r37.STOP'</code>, <code>'r59.STOP'</code>)</td>
+</tr>
+<tr>
+<td>타이머</td>
+<td><code>ton(name, cond, 설정값)</code> — 단위는 PLC 와 같게 (XGB 100 ms: "2초" = 20)</td>
+</tr>
+<tr>
+<td>첫 스캔</td>
+<td><code>firstScan</code> (예: XGB <code>_1ON</code>) — 마지막에 false</td>
+</tr>
+<tr>
+<td>알람</td>
+<td>코드·등급(중/경)·메시지를 PLC 에러표와 같은 번호로</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="소프트-plc-를-쓰는-두-가지-방법">소프트 PLC 를 쓰는 두 가지 방법</h2>
+<h3 id="래더가-있을-때-렁-순서-그대로-이식">래더가 있을 때 — 렁 순서 그대로 이식</h3>
+<p>실제 PLC 프로그램이 있으면 <strong>고치지 않고 옮깁니다.</strong> 트윈의 가치는 "실제 PLC 와 같은 논리" 에서 나옵니다.</p>
+<ol>
+<li><strong>렁 순서 그대로, 순차 실행.</strong> 앞 렁에서 바뀐 값을 뒤 렁이 같은 스캔에서 읽습니다.</li>
+<li>같은 렁의 공통 조건은 렁 시작에서 한 번 계산해 분기들이 공유합니다.</li>
+<li><strong>P/N 접점·펄스 명령(INCP·MOVP …)은 렁 조건 전체를 매 스캔 무조건 평가</strong>합니다. <code>if (run) { if (P(...)) }</code> 처럼 블록 안에 넣으면 엣지 메모리가 굳어 펄스가 사라집니다.</li>
+<li><strong>OUT 코일은 항상 호출</strong>합니다. 조건이 거짓일 때 호출을 건너뛰면 코일이 남습니다.</li>
+<li>코일·타이머가 같은 스캔의 뒤에서 갱신되는 구조(이전 스캔 값을 읽는 렁)는 순서까지 그대로 둡니다.</li>
+<li>각 블록 위에 근거 주석: <code>// rung 59: 운전 &amp; (정지↑ | HMI 일시정지 | 목표수량 도달) → 일시정지</code>.</li>
+<li>원문이 없는 렁은 비슷한 패턴으로 구현하되 <code>inferred</code> 표시, 래더 자체가 없는 에러는 구현하지 않고 <code>notSimulated</code> 로 둡니다.</li>
+<li>래더의 이상한 점(데드 코드, 순서 문제)을 발견해도 고치지 않고 <strong>발견 사항</strong>으로 보고합니다.</li>
+</ol>
+<pre><code class="language-ts">// rung 41: 소분류 5단계 — 스토퍼 후진, 통과 확인 후 카운트·단계 초기화
+{
+  const st = run() &amp;&amp; D('D00101') === 5
+  plc.out('M00026', st)                                        // OUT 은 항상 호출
+  const done = st &amp;&amp; X('S_SORT_1_1_0') &amp;&amp; !X('PS_SORT_1')
+  if (plc.P('r41.DECP300', done)) plc.dec('D00300')            // 펄스: 조건 전체를 매 스캔 평가
+  if (plc.P('r41.INCP_C1', done)) plc.inc('C0001')
+  if (done) plc.mov('D00101', 0)
+}
+</code></pre>
+<h3 id="래더가-아직-없을-때-유닛스텝으로-제안-프로그램">래더가 아직 없을 때 — 유닛·스텝으로 "제안 프로그램"</h3>
+<p>설계 단계라 PLC 프로그램이 없으면, 설비를 <strong>유닛(스텝 머신)</strong> 으로 나눠 동작을 정의합니다. 이 코드는 그대로 PLC 담당자의 사양서가 됩니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>요소</th>
+<th>래더로 옮길 때</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>유닛</td>
+<td>스텝 D 레지스터 하나 + 스텝 비교 조건 + 동작/전이 렁</td>
+</tr>
+<tr>
+<td><code>wait(unit, 조건, 타임아웃, 알람)</code></td>
+<td>조건 대기 + 타이머 + 알람 SET</td>
+</tr>
+<tr>
+<td><code>go(unit, 다음 스텝)</code></td>
+<td>MOV 다음스텝 D, 유닛 타이머 리셋</td>
+</tr>
+<tr>
+<td>큐(FIFO)</td>
+<td>판정 레코드(ID·색·크기·무게·판정)를 스테이션 사이로 넘김</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-ts">// 유닛 B — 길이측정 스토퍼 CY1 + 길이측정 센서 3개
+case 1: // 스토퍼 전진 대기 → 블록 도착
+  plc.setC('SOL1A', 'SOL1B')                                   // 복동: 전진 코일 ON, 후진 OFF
+  if (plc.wait(u, I('CY1-F'), 2.5, 'CY1_TMO', 'CY1 전진 시간 초과') &amp;&amp; I('SZ1')) plc.go(u, 2)
+  break
+case 2: // 0.3 s 안정 후 길이 판정 (SZ1·SZ2·SZ3 가림 조합)
+  if (u.t &gt; 0.3) { u.size = I('SZ3') ? 3 : I('SZ2') ? 2 : 1; plc.go(u, 3) }
+  break
+</code></pre>
+<p>LINK 분류기는 이 방법으로 현장 PLC 유닛 16개·메인 PLC 유닛 6개를 정의했고, 화면의 <strong>시퀀스 탭</strong>이 유닛별 현재 스텝·대기 조건을 보여 줍니다.</p>
+<h2 id="플랜트-모델">플랜트 모델</h2>
+<p>플랜트는 물리 엔진이 아니라 <strong>설비가 하는 일의 기구학</strong>입니다. 값은 모두 배치표(CAD 측정)와 파츠리스트 사양에서 옵니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>대상</th>
+<th>모델</th>
+<th>근거</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>워크피스</td>
+<td>앞면 x · 길이 · 상태(belt/falling/box) · 판정 레코드</td>
+<td>제품 치수 (사용자 제공)</td>
+</tr>
+<tr>
+<td>컨베이어</td>
+<td>발자국이 가동 중인 벨트와 겹치면 <code>v·dt</code> 이동. 앞 워크피스 뒷면에서 멈춤</td>
+<td>벨트 범위 <code>[CAD Conv_001]</code>, 속도 (설정·추정)</td>
+</tr>
+<tr>
+<td>스토퍼</td>
+<td>전진량 ≥ 막힘 시작값이면 접촉면에서 멈춤. 막힘 시작 = (후진 시 블록 하단 − 워크피스 높이) / 스트로크</td>
+<td><code>[CAD BLOCK_0xx]</code>, 스트로크 = 모델명 S60</td>
+</tr>
+<tr>
+<td>푸셔</td>
+<td>머리 면이 워크피스를 지나면 밀어냄 → 벨트 밖이면 낙하</td>
+<td><code>[CAD COLLAR]</code>, S150</td>
+</tr>
+<tr>
+<td>실린더</td>
+<td>복동: 한쪽 코일만 ON 이면 그 방향, 둘 다 OFF 면 유지. 단동: ON 전진 / OFF 복귀. 스트로크 시간</td>
+<td>밸브·실린더 사양, 실측</td>
+</tr>
+<tr>
+<td>리드스위치</td>
+<td>전진량 ≤ 0.03 → 후진 ON, ≥ 0.97 → 전진 ON</td>
+<td>오토스위치 위치</td>
+</tr>
+<tr>
+<td>광센서</td>
+<td>벨트 위 워크피스가 <code>[x − 길이, x]</code> 로 광축 x 를 덮으면 ON</td>
+<td>광축 <code>[CAD]</code></td>
+</tr>
+<tr>
+<td>낙하</td>
+<td>착지 시간 √(2Δh/g) 의 탄도 운동, 상자 안 슬롯에 쌓기</td>
+<td>상자 위치</td>
+</tr>
+<tr>
+<td>로드셀·카메라</td>
+<td>무게 = 제품 무게 + 잡음, 안정 시간 후 확정 / 색·크기 코드 (장비 맵 그대로)</td>
+<td>장비 Modbus 맵</td>
+</tr>
+<tr>
+<td>로봇</td>
+<td>팁 좌표를 목표로 속도 제한 이동 + 흡착 on/off. 관절 IK 는 화면용 근사</td>
+<td>로봇 사양 (도달 범위·속도)</td>
+</tr>
+<tr>
+<td>서보 축</td>
+<td>사다리꼴 속도 프로파일, 원점 복귀, 리밋</td>
+<td>서보 사양</td>
+</tr>
+</tbody>
+</table></div>
+<p>고장 주입(센서 단선, 실린더 고착, 통신 단선, 상자 제거)은 플랜트·통신 쪽에서 만들고, PLC 는 그것을 실제처럼 알람으로 감지해야 합니다.</p>
+<h2 id="통신-모델">통신 모델</h2>
+<p>PLC 가 여러 대이거나 RS485 장비를 폴링하는 설비는 <strong>통신 시간</strong>이 동작에 영향을 줍니다.</p>
+<ul>
+<li>RS485 Modbus RTU 전문 시간 = 바이트 수 × 11 bit / 보드레이트 + 응답 지연. 버스 하나에 장비가 많으면 폴링 주기가 길어집니다.</li>
+<li>PLC 간 교환 영역(예: RS232C 로 상대 PLC 의 D 영역 읽기)은 주기와 하트비트를 둡니다. 하트비트가 멈추면 중알람.</li>
+<li>상위(SCADA)로 공개하는 값이 다른 PLC 를 거쳐 온다면, 그 링크가 끊겼을 때 <strong>SCADA 값이 멈추는 것까지</strong> 재현합니다 — 실제 설비에서 운전원이 보게 될 모습입니다.</li>
+</ul>
+<h2 id="배치-plc-정합성-검증">배치 ↔ PLC 정합성 검증</h2>
+<p>CAD 에서 측정한 배치로 PLC 논리가 실제로 돌아가는지 계산으로 확인합니다. 하나라도 어기면 시뮬레이션이 멈추거나 오분류합니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>조건</th>
+<th>예</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>길이 판정 경계</td>
+<td>스토퍼 기준 상류 거리: 센서1 &lt; 최소 길이 &lt; 센서2 &lt; 중간 길이 &lt; 센서3 &lt; 최대 길이</td>
+</tr>
+<tr>
+<td>분기 센서 거리</td>
+<td>분기 센서가 스토퍼보다 상류면 "센서 감지 즉시" 가 아니라 "감지 + 도착 지연" 이 필요 (CAD 58 mm ÷ 벨트 150 mm/s ≈ 0.39 s)</td>
+</tr>
+<tr>
+<td>푸셔가 정지 워크피스를 덮음</td>
+<td>푸셔 중심 ≈ 스토퍼 면 − 길이/2</td>
+</tr>
+<tr>
+<td>컨베이어 사이 센서</td>
+<td>감지 즉시 상류 벨트를 세우는 래더라면 센서는 하류 벨트 안쪽에 — 틈에 두면 워크피스가 틈에서 멈춘다</td>
+</tr>
+<tr>
+<td>높이</td>
+<td>스토퍼 후진 하단 &gt; 워크피스 높이, 상자 윗면 &lt; 벨트 윗면</td>
+</tr>
+<tr>
+<td>타이밍</td>
+<td>실린더 후진 시간 × 벨트 속도 &lt; 센서 여유</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>안 맞으면 PLC 논리를 고치지 않습니다.</strong> 배치(센서 위치·속도)를 래더가 동작하도록 맞추고, 그 사실을 근거와 함께 <strong>설계 확인 사항</strong>으로 기록합니다.
+LINK 에서는 이 계산으로 "길이측정 센서3 을 CAD 위치(−76 mm)에 두면 대형(75 mm)을 못 가린다" 와 "분기 센서 위치 때문에 래더 조건을 바꿔야 한다" 를 실제 제작 전에 찾았습니다.</p>
+<h2 id="회귀-시나리오">회귀 시나리오</h2>
+<p>동작 모델을 바꿀 때마다 헤드리스로 돌리는 시험입니다. 화면 없이 수 초에 끝나야 합니다.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>시나리오</th>
+<th>통과 기준</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>정상 흐름 — 종류별 1개씩, 자동 투입 N개</td>
+<td>오분류 0, 알람 0, 목표 수량에서 정지</td>
+</tr>
+<tr>
+<td>센서 단선</td>
+<td>정해진 알람 코드, 안전 정지</td>
+</tr>
+<tr>
+<td>통신 단선 (PLC 간·버스)</td>
+<td>하트비트 알람, SCADA 값 정지</td>
+</tr>
+<tr>
+<td>인터록 누락 (예: 릴레이 동시 ON)</td>
+<td>해당 알람</td>
+</tr>
+<tr>
+<td>비상정지 → 해제 → 리셋 → 재시작</td>
+<td>출력 차단 후 정상 복귀</td>
+</tr>
+<tr>
+<td>상위 명령 (SCADA 시작·정지)</td>
+<td>명령 레지스터 → PLC → 동작 변화</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">npm run sim:check          # LINK 분류기의 실제 출력 일부
+# OK   최종 판정 7개 모두 정답 (ok 7, bad 0)
+# OK   크기 불일치 경알람
+# OK   RS232C 링크 알람
+# OK   버스 충돌 기록
+# OK   HMI 리셋·시작으로 자동 운전 복귀
+# OK   SCADA 정지 명령 접수
+# 모두 통과
+</code></pre>
+<p>시나리오 로그는 상태가 바뀔 때만 한 줄씩 남기면(<code>단계 · 입력 · 판정 · 알람 · 컨베이어</code>), 교착 지점을 바로 찾을 수 있습니다.</p>
+<h2 id="조작은-명령으로">조작은 명령으로</h2>
+<p>화면의 버튼·투입·고장 주입은 상태를 직접 바꾸지 않고 <strong>명령</strong>(<code>applyCommand(sim, op, args)</code>)으로 보냅니다.</p>
+<ul>
+<li>단독 실행: 명령을 바로 적용. 트윈 서버 모드: 같은 명령을 WebSocket 으로 보내고 응답(ack)을 받음 — <strong>화면 코드가 하나</strong>입니다.</li>
+<li>실제 PLC 섀도 모드: PLC 로 갈 명령(시작·정지·리셋)만 명령 레지스터로 보내고, 시뮬레이션 전용 조작(투입·고장 주입)은 거부합니다.</li>
+<li>버튼은 <strong>누름(0.25 s) 입력</strong>으로 넣습니다. PLC 가 엣지로 읽는 입력을 계속 ON 으로 두면 실제와 다르게 동작합니다.</li>
+</ul>
+<h2 id="상태를-화면서버로">상태를 화면·서버로</h2>
+<ul>
+<li><strong>3D 연동</strong>: 매 프레임 상태를 읽어 이동부(<code>mover.set(ext)</code>), 센서 표시(<code>beam.set</code>), 워크피스 위치를 맞춥니다. 워크피스 목록은 버전 번호가 바뀔 때만 다시 만듭니다.</li>
+<li><strong>스냅샷</strong>: <code>serialize(sim)</code> → JSON (워크피스는 <code>[id, x, y, z, 색, 크기]</code> 튜플), <code>hydrate(sim, snap)</code> 로 복원, <code>interpolate(s0, s1, k)</code> 로 보간. 트윈 서버가 이것을 20 Hz 로 보냅니다 (22장).</li>
+<li><strong>추정 표시</strong>: 시뮬레이션이 쓰는 추정값(속도·시간·배치)은 추정 목록에 모아 화면의 "가정·정보" 탭에 보입니다.</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="이전/다음"><a class="prev" href="twin-cad.html"><small>이전</small>20. CAD·파츠리스트 모델</a><a class="next" href="twin-server.html"><small>다음</small>22. 트윈 서버 (패턴 B)</a></nav>
+  </main>
+  <nav class="page-toc" aria-label="이 페이지 목차"><p>이 페이지에서</p><ul><li><a href="#구조">구조</a></li><li><a href="#plc-런타임">PLC 런타임</a></li><li><a href="#소프트-plc-를-쓰는-두-가지-방법">소프트 PLC 를 쓰는 두 가지 방법</a><ul><li><a href="#래더가-있을-때-렁-순서-그대로-이식">래더가 있을 때 — 렁 순서 그대로 이식</a></li><li><a href="#래더가-아직-없을-때-유닛스텝으로-제안-프로그램">래더가 아직 없을 때 — 유닛·스텝으로 "제안 프로그램"</a></li></ul></li><li><a href="#플랜트-모델">플랜트 모델</a></li><li><a href="#통신-모델">통신 모델</a></li><li><a href="#배치-plc-정합성-검증">배치 ↔ PLC 정합성 검증</a></li><li><a href="#회귀-시나리오">회귀 시나리오</a></li><li><a href="#조작은-명령으로">조작은 명령으로</a></li><li><a href="#상태를-화면서버로">상태를 화면·서버로</a></li></ul></nav>
+</div>
+<div id="lightbox" class="lightbox" hidden><img alt=""><p></p></div>
+<script src="assets/js/search-index.js"></script>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
